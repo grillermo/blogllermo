@@ -10,7 +10,12 @@
 	const root = document.querySelector('[data-bl-post]');
 	const postId = root ? root.dataset.blPost : null;
 	let activeEl = null;
-	let pending = Promise.resolve(); // the save in flight, so Publish can wait for it
+	const saves = new Set(); // requests in flight that change the post, so Publish can wait for them
+	const track = p => {
+		saves.add(p);
+		p.finally(() => saves.delete(p));
+		return p;
+	};
 
 	const emit = (name, detail) => document.dispatchEvent(new CustomEvent('bl:' + name, { detail }));
 
@@ -22,7 +27,9 @@
 				body: body === undefined ? undefined : JSON.stringify(body),
 			});
 			const isJSON = (res.headers.get('Content-Type') || '').includes('application/json');
-			return { ok: res.ok, data: isJSON ? await res.json() : {} };
+			const badReply = res.ok && !isJSON; // e.g. a login page instead of the API's answer
+			const fallback = badReply ? { error: 'Unexpected reply from the server; your text is still here. Try again.' } : {};
+			return { ok: res.ok && isJSON, data: isJSON ? await res.json() : fallback };
 		} catch {
 			return { ok: false, data: { error: 'Could not reach the server; your text is still here. Try again.' } };
 		}
@@ -92,9 +99,10 @@
 
 	const chipFor = field => document.querySelector('.bl-chip[data-bl-add="' + field + '"]');
 
+	const media = 'img, svg, hr, video, audio, iframe';
 	const hasContent = node =>
 		node.textContent.trim() !== '' ||
-		(node instanceof Element && Boolean(node.querySelector('img, svg, hr, video, audio, iframe')));
+		(node instanceof Element && (node.matches(media) || Boolean(node.querySelector(media))));
 
 	// Enter inside a paragraph makes the browser nest <div>s or <p>s; turn them into sibling paragraphs.
 	const splitParagraph = pClone => {
@@ -189,6 +197,8 @@
 			el.removeEventListener('keydown', onKeydown);
 			el.removeEventListener('paste', onPaste);
 			el.removeEventListener('click', onClick);
+			el.removeEventListener('beforeinput', blockWhileSaving);
+			el.removeEventListener('drop', blockWhileSaving);
 			// An emptied optional field goes back to its "+ add" chip.
 			const chip = field && chipFor(field);
 			if (chip && el.textContent.trim() === '') {
@@ -197,7 +207,7 @@
 			}
 		};
 
-		const finish = save => (pending = doFinish(save));
+		const finish = save => track(doFinish(save));
 		const doFinish = async save => {
 			if (done || saving) return;
 			const nextValue = isBlock ? serializeBlock(el) : el.textContent;
@@ -251,12 +261,18 @@
 				finish(true);
 			} else if (e.key === 'Enter' && el.tagName === 'PRE') {
 				e.preventDefault();
-				document.execCommand('insertText', false, '\n');
+				if (!saving) document.execCommand('insertText', false, '\n');
 			}
+		};
+
+		// Whatever is typed during a save would vanish when the reply replaces the content.
+		const blockWhileSaving = e => {
+			if (saving) e.preventDefault();
 		};
 
 		const onPaste = e => {
 			e.preventDefault();
+			if (saving) return; // execCommand may not fire beforeinput
 			let text = (e.clipboardData || window.clipboardData).getData('text/plain');
 			if (!isBlock) text = text.replace(/\s+/g, ' ');
 			document.execCommand('insertText', false, text);
@@ -270,6 +286,8 @@
 		el.addEventListener('keydown', onKeydown);
 		el.addEventListener('paste', onPaste);
 		el.addEventListener('click', onClick);
+		el.addEventListener('beforeinput', blockWhileSaving);
+		el.addEventListener('drop', blockWhileSaving);
 	}
 
 	// A Markdown block can be several elements on the page; they all swap for one
@@ -303,7 +321,7 @@
 			if (activeEl === ta) activeEl = null;
 			ta.remove();
 		};
-		const finish = save => (pending = doFinish(save));
+		const finish = save => track(doFinish(save));
 		const doFinish = async save => {
 			if (done || saving) return;
 			if (!save || ta.value === source) {
@@ -312,10 +330,12 @@
 				return;
 			}
 			saving = true;
+			ta.readOnly = true;
 			ta.classList.add('bl-is-saving');
 			ta.classList.remove('bl-has-error');
 			const r = await api('PUT', '/api/blocks/' + id, { markdown: ta.value });
 			saving = false;
+			ta.readOnly = false;
 			ta.classList.remove('bl-is-saving');
 			if (!r.ok) {
 				ta.classList.add('bl-has-error');
@@ -345,12 +365,15 @@
 	const composer = document.querySelector('[data-bl-composer]');
 	if (composer && postId) {
 		const ta = composer.querySelector('textarea');
-		const submit = async () => {
+		const submit = () => track(doSubmit());
+		const doSubmit = async () => {
 			const markdown = ta.value;
 			if (!markdown.trim() || composer.classList.contains('bl-is-saving')) return;
 			composer.classList.add('bl-is-saving');
+			ta.readOnly = true;
 			const r = await api('POST', '/api/posts/' + postId + '/blocks', { markdown });
 			composer.classList.remove('bl-is-saving');
+			ta.readOnly = false;
 			if (!r.ok) {
 				fail(r.data.error || 'Could not add that.', composer);
 				return;
@@ -388,10 +411,15 @@
 		const btn = e.currentTarget;
 		btn.disabled = true;
 		if (activeEl) activeEl.blur();
-		await pending; // a title edit may still be changing the URL
+		while (saves.size) await Promise.all(saves); // a title edit may still be changing the URL
 		if (document.querySelector('.bl-has-error')) {
 			btn.disabled = false;
 			fail('Fix the box marked in red first.', btn);
+			return;
+		}
+		if (composer?.querySelector('textarea').value.trim()) {
+			btn.disabled = false;
+			fail('Add or clear the text in the box first.', btn);
 			return;
 		}
 		const r = await api('POST', '/api/posts/' + postId + '/publish');
