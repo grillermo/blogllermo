@@ -1,0 +1,87 @@
+/* blogllermo editor: loaded only for the signed-in admin, before the theme's
+   editor CSS. Colours and fonts come from --bl-* variables, which the theme
+   sets (the defaults below have zero specificity, so any theme rule wins). */
+:where(html) {
+	--bl-accent: #b3402a;
+	--bl-accent-soft: rgb(179 64 42 / 0.12);
+	--bl-on-accent: #fff;
+	--bl-bg: #fff;
+	--bl-fg: #1d1d1d;
+	--bl-muted: #6b6b6b;
+	--bl-rule: #c9c9c9;
+	--bl-ok: #2e7d32;
+	--bl-error: #c62828;
+	--bl-radius: 4px;
+	--bl-font-ui: system-ui, sans-serif;
+	--bl-font-text: Georgia, serif;
+	--bl-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-bl-block]:hover, [data-bl-field]:hover { cursor: text; outline: 1px dashed var(--bl-rule); outline-offset: 4px; border-radius: 2px; }
+[data-bl-block].bl-is-editing, [data-bl-field].bl-is-editing {
+	outline: 1px solid var(--bl-accent); outline-offset: 4px; border-radius: 2px;
+	caret-color: var(--bl-accent);
+}
+[data-bl-block].bl-is-saving, [data-bl-field].bl-is-saving { opacity: 0.55; }
+[data-bl-block].bl-has-error, [data-bl-field].bl-has-error { outline-color: var(--bl-error); }
+[data-bl-field].bl-placeholder { color: var(--bl-muted); opacity: 0.55; }
+
+.bl-toast {
+	position: fixed; z-index: 60; top: 1rem; right: 1rem; max-width: 24rem; padding: 0.6rem 0.9rem;
+	font: 500 0.85rem/1.3 var(--bl-font-ui); color: var(--bl-ok);
+	background: var(--bl-bg); border: 1px solid var(--bl-rule); border-radius: var(--bl-radius);
+}
+.bl-toast.bl-is-error { color: var(--bl-error); border-color: var(--bl-error); }
+.bl-toast[hidden] { display: none; }
+
+.bl-new {
+	font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+	color: var(--bl-on-accent); background: var(--bl-accent); border: 0; border-radius: 999px; padding: 0.4rem 0.75rem;
+}
+.bl-new:hover { filter: brightness(1.08); }
+.bl-admin-menu { position: relative; }
+.bl-admin-menu summary { list-style: none; cursor: pointer; padding: 0.1rem 0.3rem; font: 600 1.25rem/1 var(--bl-font-ui); letter-spacing: 0; color: var(--bl-muted); border-radius: 3px; }
+.bl-admin-menu summary::-webkit-details-marker { display: none; }
+.bl-admin-menu summary:hover, .bl-admin-menu[open] summary { color: var(--bl-accent); }
+.bl-admin-menu-panel {
+	position: absolute; right: 0; top: calc(100% + 0.6rem); z-index: 70; min-width: 9rem; margin: 0; padding: 0.3rem;
+	background: var(--bl-bg); border: 1px solid var(--bl-rule); border-radius: var(--bl-radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.bl-admin-menu-panel button {
+	width: 100%; text-align: left; cursor: pointer; padding: 0.5rem 0.6rem; border: 0; border-radius: 3px;
+	font: 500 0.95rem/1.2 var(--bl-font-ui); letter-spacing: 0; text-transform: none; color: var(--bl-fg); background: none;
+}
+.bl-admin-menu-panel button:hover { color: var(--bl-accent); background: var(--bl-accent-soft); }
+
+.bl-chip {
+	cursor: pointer; padding: 0.35rem 0.75rem; font: 500 0.85rem/1 var(--bl-font-ui); color: var(--bl-muted);
+	background: none; border: 1px dashed var(--bl-rule); border-radius: 999px;
+}
+.bl-chip:hover { color: var(--bl-accent); border-color: var(--bl-accent); }
+.bl-chip[hidden] { display: none; }
+
+.bl-publish {
+	cursor: pointer; padding: 0.45rem 1rem; font: 600 0.9rem/1 var(--bl-font-ui); color: var(--bl-on-accent);
+	background: var(--bl-accent); border: 0; border-radius: 999px;
+}
+.bl-publish:hover { filter: brightness(1.08); }
+.bl-publish:disabled { opacity: 0.55; cursor: progress; }
+
+.bl-md-editor, .bl-composer textarea {
+	display: block; width: 100%; resize: none; overflow: hidden;
+	font: 400 0.95rem/1.6 var(--bl-font-mono); color: var(--bl-fg); caret-color: var(--bl-accent);
+}
+.bl-md-editor { padding: 0.6rem 0.75rem; background: var(--bl-bg); border: 1px solid var(--bl-accent); border-radius: var(--bl-radius); outline: none; }
+.bl-md-editor.bl-is-saving { opacity: 0.55; }
+.bl-md-editor.bl-has-error { border-color: var(--bl-error); }
+.bl-composer { margin-top: 2rem; padding: 0.9rem 1rem 0.75rem; border: 1px dashed var(--bl-muted); border-radius: 6px; }
+.bl-composer:focus-within { border-color: var(--bl-accent); border-style: solid; }
+.bl-composer.bl-is-saving { opacity: 0.55; }
+.bl-composer textarea { min-height: 4.8rem; padding: 0; background: none; border: 0; outline: none; }
+.bl-composer textarea::placeholder { color: var(--bl-muted); opacity: 0.7; font-family: var(--bl-font-text); font-style: italic; }
+.bl-composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.6rem; font: 500 0.8rem/1 var(--bl-font-mono); color: var(--bl-muted); }
+.bl-composer-foot button {
+	cursor: pointer; padding: 0.45rem 1.1rem; font: 600 0.9rem/1 var(--bl-font-ui); color: var(--bl-on-accent);
+	background: var(--bl-accent); border: 0; border-radius: 999px;
+}
+.bl-composer-foot button:hover { filter: brightness(1.08); }
