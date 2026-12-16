@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var (
@@ -25,8 +27,8 @@ var (
 // Never edit one that has shipped; add a new one.
 var migrations = []string{
 	`CREATE TABLE posts (
-	id           INTEGER PRIMARY KEY,
-	kind         TEXT NOT NULL DEFAULT 'post',  -- 'post' or 'page'
+	id           INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: revisions refer to it
+	kind         TEXT NOT NULL DEFAULT 'post' CHECK (kind IN ('post', 'page')),
 	slug         TEXT NOT NULL UNIQUE,          -- the URL segment, exactly as served
 	draft        INTEGER NOT NULL DEFAULT 0,    -- only the admin sees drafts
 	published_at TEXT NOT NULL,                 -- RFC 3339, UTC
@@ -43,7 +45,7 @@ CREATE TABLE fields (
 );
 -- A post body is a list of top-level HTML elements, each editable on its own.
 CREATE TABLE blocks (
-	id       INTEGER PRIMARY KEY,
+	id       INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: stale editors and revisions refer to it
 	post_id  INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
 	position INTEGER NOT NULL,
 	html     TEXT NOT NULL,
@@ -67,18 +69,26 @@ type Store struct {
 	loc *time.Location
 }
 
+// uriPath escapes the characters that mean something in a file: URI.
+var uriPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
+
 // Open opens (creating if needed) the database at path and brings its schema up to date.
 func Open(path string, loc *time.Location) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	// _txlock=immediate takes the write lock at BEGIN, where busy_timeout can wait for it.
+	dsn := "file:" + uriPath.Replace(path) + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // one writer; reads are fast enough for a blog
-	if err := migrate(db); err != nil {
+	err = connect(db)
+	if err == nil {
+		err = migrate(db)
+	}
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -88,38 +98,66 @@ func Open(path string, loc *time.Location) (*Store, error) {
 	return &Store{db: db, loc: loc}, nil
 }
 
+// connect makes the first connection, which runs the DSN's pragmas. Switching a
+// new file to WAL fails at once with SQLITE_BUSY, without waiting for
+// busy_timeout, when another process is doing the same, so retry here.
+func connect(db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := db.Ping()
+		var se *sqlite.Error
+		if !errors.As(err, &se) || se.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// migrate applies the pending migrations, one transaction each.
 func migrate(db *sql.DB) error {
+	for {
+		done, err := migrateStep(db)
+		if done || err != nil {
+			return err
+		}
+	}
+}
+
+// migrateStep applies the next migration and reports whether none was left.
+// It reads the version inside the transaction, which holds the write lock, so
+// two processes cannot both apply the same one.
+func migrateStep(db *sql.DB) (bool, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
 	var version int
-	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return err
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return false, err
+	}
+	if version > len(migrations) {
+		return false, fmt.Errorf("database schema is version %d, newer than the %d this build knows", version, len(migrations))
+	}
+	if version == len(migrations) {
+		return true, nil
 	}
 	if version == 0 {
 		var n int
-		if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'posts'").Scan(&n); err != nil {
-			return err
+		if err := tx.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'posts'").Scan(&n); err != nil {
+			return false, err
 		}
 		if n > 0 {
-			return ErrLegacy
+			return false, ErrLegacy
 		}
 	}
-	for v := version; v < len(migrations); v++ {
-		tx, err := db.Begin()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(migrations[v]); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("migration %d: %w", v+1, err)
-		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
+	if _, err := tx.Exec(migrations[version]); err != nil {
+		return false, fmt.Errorf("migration %d: %w", version+1, err)
 	}
-	return nil
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version+1)); err != nil {
+		return false, err
+	}
+	return false, tx.Commit()
 }
 
 // DB is the underlying database, for a blog's own one-off migration commands.
@@ -132,9 +170,12 @@ func Stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func now() string { return Stamp(time.Now()) }
 
-func (s *Store) parseTime(v string) time.Time {
-	t, _ := time.Parse(time.RFC3339, v)
-	return t.In(s.loc)
+func (s *Store) parseTime(v string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("stored time: %w", err)
+	}
+	return t.In(s.loc), nil
 }
 
 func addRevision(tx *sql.Tx, postID int64, target, before, after string) error {

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -38,8 +39,12 @@ func (s *Store) scanPost(row interface{ Scan(...any) error }) (*Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.PublishedAt = s.parseTime(pub)
-	p.UpdatedAt = s.parseTime(upd)
+	if p.PublishedAt, err = s.parseTime(pub); err != nil {
+		return nil, fmt.Errorf("post %d published_at: %w", p.ID, err)
+	}
+	if p.UpdatedAt, err = s.parseTime(upd); err != nil {
+		return nil, fmt.Errorf("post %d updated_at: %w", p.ID, err)
+	}
 	return p, nil
 }
 

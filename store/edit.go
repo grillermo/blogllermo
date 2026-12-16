@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/grillermo/blogllermo/blocks"
 )
@@ -161,6 +162,9 @@ func Slugify(title string) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range slugFold.Replace(strings.ToLower(title)) {
+		if unicode.Is(unicode.Mn, r) {
+			continue // the accent of a decomposed (NFD) letter
+		}
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
 			b.WriteRune(r)
 			dash = false

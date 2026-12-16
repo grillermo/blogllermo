@@ -3,7 +3,11 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -141,7 +145,7 @@ func TestDraftLifecycle(t *testing.T) {
 		t.Fatalf("second publish: %v", err)
 	}
 	want := []string{"field:title", "field:title", "field:dek", "publish", "field:title"}
-	if got := revisions(t, st); len(got) != len(want) {
+	if got := revisions(t, st); !slices.Equal(got, want) {
 		t.Fatalf("revisions %v, want %v", got, want)
 	}
 }
@@ -191,5 +195,169 @@ func TestSlugify(t *testing.T) {
 		if got := Slugify(in); got != want {
 			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestIDsAreNeverReused(t *testing.T) {
+	st := open(t)
+	p := hello(t, st)
+	bl, _ := st.Blocks(p.ID)
+	last := bl[len(bl)-1].ID
+	if _, err := st.ReplaceBlock(last, nil); err != nil {
+		t.Fatal(err)
+	}
+	if nb, err := st.AppendMarkdown(p.ID, "x", "<p>x</p>"); err != nil || nb.ID <= last {
+		t.Fatalf("block id reused: %v %d after %d", err, nb.ID, last)
+	}
+	if again := hello(t, st); again.ID <= p.ID {
+		t.Fatalf("post id reused: %d after %d", again.ID, p.ID)
+	}
+	// A migration command may still carry old ids over.
+	if _, err := st.db.Exec("INSERT INTO posts (id, slug, published_at, updated_at) VALUES (500, 'old', '', '')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("INSERT INTO blocks (id, post_id, position, html) VALUES (900, 500, 0, '<p>o</p>')"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBadStoredTimeIsAnError(t *testing.T) {
+	for _, col := range []string{"published_at", "updated_at"} {
+		st := open(t)
+		p := hello(t, st)
+		if _, err := st.db.Exec("UPDATE posts SET "+col+" = 'yesterday' WHERE id = ?", p.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.PostByID(p.ID); err == nil {
+			t.Errorf("%s: PostByID accepted a bad time", col)
+		}
+		if _, err := st.Posts("post", false); err == nil {
+			t.Errorf("%s: Posts accepted a bad time", col)
+		}
+	}
+}
+
+func TestKindIsPostOrPage(t *testing.T) {
+	st := open(t)
+	if _, err := st.CreateDraft("page", "title"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateDraft("note", "title"); err == nil {
+		t.Fatal("kind 'note' accepted")
+	}
+}
+
+func TestWritesLockAtBegin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	st, err := Open(path, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	tx, err := st.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	other, _ := sql.Open("sqlite", "file:"+path)
+	defer other.Close()
+	if _, err := other.Exec("BEGIN IMMEDIATE"); err == nil {
+		t.Fatal("a second writer got the lock while a transaction was open")
+	}
+}
+
+func TestConcurrentFirstOpen(t *testing.T) {
+	for range 20 {
+		path := filepath.Join(t.TempDir(), "t.db")
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				st, err := Open(path, time.UTC)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				st.Close()
+			})
+		}
+		wg.Wait()
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+func TestOpenRefusesNewerSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	st, err := Open(path, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("PRAGMA user_version = 99"); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	if st, err := Open(path, time.UTC); err == nil {
+		st.Close()
+		t.Fatal("opened a schema newer than the code")
+	}
+}
+
+func TestOpenPathWithURICharacters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a#b%41 c?d", "t.db")
+	st, err := Open(path, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	st.db.QueryRow("PRAGMA journal_mode").Scan(&mode)
+	if mode != "wal" {
+		t.Fatalf("pragmas lost: journal mode %q", mode)
+	}
+}
+
+func TestWhitespaceMarkdown(t *testing.T) {
+	st := open(t)
+	p := hello(t, st)
+	bl, _ := st.Blocks(p.ID)
+	if _, err := st.AppendMarkdown(p.ID, " \n\t", ""); err == nil {
+		t.Fatal("appended a blank block")
+	}
+	if out, err := st.ReplaceMarkdown(bl[0].ID, " \n\t", ""); err != nil || len(out) != 0 {
+		t.Fatalf("blank source: %v %+v", err, out)
+	}
+	left, _ := st.Blocks(p.ID)
+	if len(left) != 1 || left[0].ID != bl[1].ID || left[0].Position != 0 {
+		t.Fatalf("after delete: %+v", left)
+	}
+}
+
+func TestBlockEditRevisionAndReadingTime(t *testing.T) {
+	st := open(t)
+	p := hello(t, st)
+	bl, _ := st.Blocks(p.ID)
+	long := "<p>" + strings.Repeat("word ", 600) + "</p>"
+	if _, err := st.ReplaceBlock(bl[0].ID, []string{long}); err != nil {
+		t.Fatal(err)
+	}
+	var before, after string
+	if err := st.db.QueryRow("SELECT before, after FROM revisions ORDER BY id DESC LIMIT 1").Scan(&before, &after); err != nil {
+		t.Fatal(err)
+	}
+	if before != "<p>First.</p>" || after != long {
+		t.Fatalf("revision %q -> %.20q", before, after)
+	}
+	if got, _ := st.PostByID(p.ID); got.ReadingMin != 2 {
+		t.Fatalf("reading_min %d, want 2", got.ReadingMin)
+	}
+}
+
+func TestSlugifyIgnoresCombiningMarks(t *testing.T) {
+	if got := Slugify("Co\u0301mo an\u0303o"); got != "como-ano" {
+		t.Fatalf("got %q", got)
 	}
 }

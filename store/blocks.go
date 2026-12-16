@@ -108,6 +108,9 @@ func (s *Store) ReplaceBlock(id int64, htmls []string) ([]Block, error) {
 
 // AppendMarkdown adds a block written in Markdown at the end of a post.
 func (s *Store) AppendMarkdown(postID int64, src, html string) (Block, error) {
+	if strings.TrimSpace(src) == "" {
+		return Block{}, errors.New("empty markdown")
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Block{}, err
@@ -138,7 +141,7 @@ func (s *Store) AppendMarkdown(postID int64, src, html string) (Block, error) {
 	return Block{ID: id, PostID: postID, Position: pos, HTML: html, Markdown: &src}, tx.Commit()
 }
 
-// ReplaceMarkdown saves new source for a Markdown block; empty source deletes it.
+// ReplaceMarkdown saves new source for a Markdown block; blank source deletes it.
 func (s *Store) ReplaceMarkdown(id int64, src, html string) ([]Block, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -150,8 +153,12 @@ func (s *Store) ReplaceMarkdown(id int64, src, html string) ([]Block, error) {
 		return nil, err
 	}
 	var out []Block
-	if src == "" {
+	if strings.TrimSpace(src) == "" {
+		src = ""
 		if _, err := tx.Exec("DELETE FROM blocks WHERE id = ?", id); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec("UPDATE blocks SET position = position - 1 WHERE post_id = ? AND position > ?", old.PostID, old.Position); err != nil {
 			return nil, err
 		}
 	} else {
