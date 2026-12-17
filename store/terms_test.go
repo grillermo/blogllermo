@@ -57,6 +57,37 @@ func TestSetTerms(t *testing.T) {
 	}
 }
 
+// Saving the list a post already has changes nothing: no revision, same updated_at.
+func TestSetTermsUnchanged(t *testing.T) {
+	st := open(t)
+	p := hello(t, st)
+	st.SetTerms(p.ID, "tags", []string{"Go", "SQLite"})
+	if _, err := st.db.Exec("UPDATE posts SET updated_at = '2026-12-01T00:00:00Z' WHERE id = ?", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	n := len(revisions(t, st))
+	got, err := st.SetTerms(p.ID, "tags", []string{" Go", "SQLite "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := termNames(got.Terms("tags")); !slices.Equal(names, []string{"Go", "SQLite"}) {
+		t.Fatalf("terms %v", names)
+	}
+	if r := revisions(t, st); len(r) != n {
+		t.Fatalf("revisions %v", r)
+	}
+	var upd string
+	st.db.QueryRow("SELECT updated_at FROM posts WHERE id = ?", p.ID).Scan(&upd)
+	if upd != "2026-12-01T00:00:00Z" {
+		t.Fatalf("updated_at %s", upd)
+	}
+	// Another order is a change.
+	st.SetTerms(p.ID, "tags", []string{"SQLite", "Go"})
+	if r := revisions(t, st); len(r) != n+1 {
+		t.Fatalf("reorder: revisions %v", r)
+	}
+}
+
 func TestTermListings(t *testing.T) {
 	st := open(t)
 	p := hello(t, st)

@@ -62,6 +62,10 @@ func TestTermsAPI(t *testing.T) {
 	if p, _ := st.PostBySlug("hello"); len(p.Terms("tags")) != 2 {
 		t.Fatalf("stored %v", p.Terms("tags"))
 	}
+	// The same list again answers the same.
+	if code, again := send(t, c, "PUT", ts.URL+"/api/posts/1/terms/tags", `{"names":["Go","Bases de datos"]}`); code != 200 || again["html"] != want || len(again["terms"].([]any)) != 2 {
+		t.Fatalf("same list: %d %v", code, again)
+	}
 
 	// Suggestions: the most used first; by name or folded name.
 	d, _ := st.CreateDraft("post", "title")

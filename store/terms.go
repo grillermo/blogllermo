@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -102,7 +103,8 @@ func setTerms(tx *sql.Tx, postID int64, taxonomy string, want []Term) ([]string,
 
 // SetTerms replaces a post's terms of one taxonomy with names, in that order,
 // creating the missing ones. Names are tidied with TermName. The change is kept
-// as a terms:<taxonomy> revision whose before and after are JSON lists of names.
+// as a terms:<taxonomy> revision whose before and after are JSON lists of names;
+// the list the post already has is no change, and writes nothing.
 func (s *Store) SetTerms(postID int64, taxonomy string, names []string) (*Post, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -127,6 +129,13 @@ func (s *Store) SetTerms(postID int64, taxonomy string, names []string) (*Post, 
 	afterNames := make([]string, 0, len(after))
 	for _, t := range after {
 		afterNames = append(afterNames, t.Name)
+	}
+	if slices.Equal(before, afterNames) {
+		// The same list again: undo the rewrite, keep updated_at, add no revision.
+		if err := tx.Rollback(); err != nil {
+			return nil, err
+		}
+		return s.PostByID(postID)
 	}
 	b, _ := json.Marshal(before)
 	a, _ := json.Marshal(afterNames)
