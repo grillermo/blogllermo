@@ -98,3 +98,20 @@
 }
 .bl-term-picker input:focus { border-style: solid; border-color: var(--bl-accent); }
 .bl-term-picker.bl-has-error input { border-color: var(--bl-error); }
+.bl-image-field {
+	display: grid; gap: 0.6rem; margin: 1rem 0; padding: 0.75rem; font: 500 0.85rem/1.2 var(--bl-font-ui); color: var(--bl-muted);
+	border: 1px dashed var(--bl-rule); border-radius: var(--bl-radius);
+}
+.bl-image-field.bl-is-saving { opacity: 0.55; }
+.bl-image-field.bl-has-error { border-color: var(--bl-error); }
+.bl-image-field img { display: block; max-width: 100%; max-height: 20rem; object-fit: contain; border-radius: var(--bl-radius); }
+.bl-image-field img[hidden], .bl-image-actions [hidden] { display: none; }
+.bl-image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bl-image-upload { cursor: pointer; padding: 0.4rem 0.8rem; color: var(--bl-on-accent); background: var(--bl-accent); border-radius: 999px; }
+.bl-image-upload:hover { filter: brightness(1.08); }
+.bl-image-actions input[type=url] {
+	flex: 1 1 12rem; padding: 0.35rem 0.6rem; font: inherit; color: var(--bl-fg);
+	background: var(--bl-bg); border: 1px solid var(--bl-rule); border-radius: var(--bl-radius);
+}
+.bl-image-actions button { cursor: pointer; padding: 0.35rem 0.6rem; font: inherit; color: var(--bl-muted); background: none; border: 0; }
+.bl-image-actions button:hover { color: var(--bl-error); }

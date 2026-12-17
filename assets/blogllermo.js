@@ -22,10 +22,11 @@
 
 	const api = async (method, url, body) => {
 		try {
+			const raw = body === undefined || body instanceof FormData; // FormData sets its own Content-Type
 			const res = await fetch(url, {
 				method,
-				headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-				body: body === undefined ? undefined : JSON.stringify(body),
+				headers: raw ? {} : { 'Content-Type': 'application/json' },
+				body: raw ? body : JSON.stringify(body),
 			});
 			const isJSON = (res.headers.get('Content-Type') || '').includes('application/json');
 			const badReply = res.ok && !isJSON; // e.g. a login page instead of the API's answer
@@ -35,7 +36,14 @@
 			return { ok: false, data: { error: 'Could not reach the server; your text is still here. Try again.' } };
 		}
 	};
-	window.blogllermo = { api, postId };
+	// upload sends one image file: -> api()'s answer, with data.url on success.
+	const upload = file => {
+		const form = new FormData();
+		form.append('file', file);
+		return api('POST', '/api/uploads', form);
+	};
+	const imagesIn = list => [...(list || [])].filter(f => f.type.startsWith('image/'));
+	window.blogllermo = { api, upload, postId };
 
 	let toastEl = null, toastTimer = 0;
 	const toast = (msg, isError = false) => {
@@ -394,6 +402,41 @@
 				submit();
 			}
 		});
+
+		// Images dropped or pasted into the composer are uploaded; their
+		// Markdown goes in at the caret, as a paragraph of its own.
+		const addImages = files => track((async () => {
+			for (const file of files) {
+				toast('Uploading ' + (file.name || 'image') + '…');
+				const r = await upload(file);
+				if (!r.ok) {
+					fail(r.data.error || 'Upload failed.', composer);
+					continue;
+				}
+				const at = ta.selectionStart;
+				const before = ta.value.slice(0, at);
+				const gap = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+				ta.setRangeText(gap + '![](' + r.data.url + ')\n\n', at, ta.selectionEnd, 'end');
+				autosize(ta);
+				toast('Uploaded');
+			}
+		})());
+		ta.addEventListener('paste', e => {
+			const files = imagesIn(e.clipboardData?.files);
+			if (!files.length) return;
+			e.preventDefault();
+			addImages(files);
+		});
+		composer.addEventListener('dragover', e => {
+			if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+		});
+		composer.addEventListener('drop', e => {
+			const files = imagesIn(e.dataTransfer?.files);
+			if (!files.length) return;
+			e.preventDefault();
+			ta.focus();
+			addImages(files);
+		});
 	}
 
 	// "+ field" chips open their empty field for editing.
@@ -521,6 +564,63 @@
 			if (!btn) return;
 			const name = btn.closest('[data-bl-term]').dataset.blTerm;
 			save(names().filter(n => n !== name));
+		});
+	}
+
+	// Image fields: upload a file (chosen or dropped) or paste a URL; Remove clears it.
+	for (const box of postId ? document.querySelectorAll('[data-bl-image-field]') : []) {
+		const name = box.dataset.blImageField;
+		const preview = box.querySelector('[data-bl-image-preview]');
+		const fileInput = box.querySelector('input[type=file]');
+		const urlInput = box.querySelector('input[type=url]');
+		const remove = box.querySelector('[data-bl-image-remove]');
+		let current = urlInput.value;
+		const failed = (message) => {
+			box.classList.remove('bl-is-saving');
+			box.classList.add('bl-has-error');
+			fail(message, box);
+		};
+		const setValue = value => track((async () => {
+			if (value === current || box.classList.contains('bl-is-saving')) return;
+			box.classList.add('bl-is-saving');
+			box.classList.remove('bl-has-error');
+			const r = await api('PUT', '/api/posts/' + postId + '/fields/' + name, { value });
+			if (!r.ok) return failed(r.data.error || 'Save failed.');
+			box.classList.remove('bl-is-saving');
+			current = urlInput.value = r.data.value;
+			if (current) preview.src = current;
+			else preview.removeAttribute('src');
+			preview.hidden = !current;
+			if (remove) remove.hidden = !current;
+			emit('field-saved', { name, value: current, post: r.data.post });
+			toast(current ? 'Saved' : 'Removed');
+		})());
+		const send = file => track((async () => {
+			if (!file || box.classList.contains('bl-is-saving')) return;
+			box.classList.add('bl-is-saving');
+			box.classList.remove('bl-has-error');
+			const r = await upload(file);
+			if (!r.ok) return failed(r.data.error || 'Upload failed.');
+			box.classList.remove('bl-is-saving');
+			await setValue(r.data.url);
+		})());
+		fileInput.addEventListener('change', () => {
+			send(fileInput.files[0]);
+			fileInput.value = '';
+		});
+		urlInput.addEventListener('change', () => setValue(urlInput.value.trim()));
+		urlInput.addEventListener('keydown', e => {
+			if (e.key === 'Escape') urlInput.value = current;
+		});
+		remove?.addEventListener('click', () => setValue(''));
+		box.addEventListener('dragover', e => {
+			if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+		});
+		box.addEventListener('drop', e => {
+			const [file] = imagesIn(e.dataTransfer?.files);
+			if (!file) return;
+			e.preventDefault();
+			send(file);
 		});
 	}
 
