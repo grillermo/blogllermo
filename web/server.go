@@ -153,6 +153,11 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) {
 		s.list(w, r, th, l)
 		return
 	}
+	for taxonomy, pat := range th.Taxonomies {
+		if slug, ok := pat.Match(p); ok && s.termPage(w, r, th, taxonomy, slug) {
+			return
+		}
+	}
 	if slug, ok := th.Post.Match(p); ok {
 		post, err := s.visiblePost(slug, admin)
 		if err == nil {
@@ -229,6 +234,34 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, th *theme.Theme, l
 	}
 	pg.Posts = posts
 	s.render(w, th, http.StatusOK, l.Template, pg)
+}
+
+// termPage lists the posts carrying a term. It reports false, having written
+// nothing, when there is no such term or no post the visitor may see has it.
+func (s *Server) termPage(w http.ResponseWriter, r *http.Request, th *theme.Theme, taxonomy, slug string) bool {
+	term, err := s.Store.TermBySlug(taxonomy, slug)
+	if errors.Is(err, store.ErrNotFound) {
+		return false
+	}
+	if err != nil {
+		s.fail(w, err)
+		return true
+	}
+	pg := s.page(r, th)
+	posts, err := s.Store.PostsWithTerm(term.ID, pg.Admin)
+	if err != nil {
+		s.fail(w, err)
+		return true
+	}
+	if len(posts) == 0 {
+		return false
+	}
+	for _, p := range posts {
+		p.URL = th.PostURL(p)
+	}
+	pg.Term, pg.Posts = &term, posts
+	s.render(w, th, http.StatusOK, "term", pg)
+	return true
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request, th *theme.Theme) {
