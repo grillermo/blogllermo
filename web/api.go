@@ -164,7 +164,7 @@ func (s *Server) getBlock(w http.ResponseWriter, r *http.Request) {
 func (s *Server) putBlock(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	var in struct {
-		HTML     string  `json:"html"`
+		HTML     *string `json:"html"`
 		Markdown *string `json:"markdown"`
 	}
 	if err := readJSON(r, &in); err != nil {
@@ -193,7 +193,11 @@ func (s *Server) putBlock(w http.ResponseWriter, r *http.Request) {
 		}
 		changed, err = s.Store.ReplaceMarkdown(id, src, h)
 	} else {
-		htmls, perr := blocks.ParseEdit(in.HTML)
+		if in.HTML == nil {
+			unprocessable(w, "Send the block's html; an empty string deletes it.")
+			return
+		}
+		htmls, perr := blocks.ParseEdit(*in.HTML)
 		if perr != nil {
 			unprocessable(w, perr.Error())
 			return
