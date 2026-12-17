@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -111,6 +112,10 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		unprocessable(w, fmt.Sprintf("%q is a taxonomy: save it through /api/posts/{id}/terms/%s", name, name))
 		return
 	}
+	if f.Type == "image" && strings.TrimSpace(in.Value) != "" && !imageURL(strings.TrimSpace(in.Value)) {
+		unprocessable(w, "An image is an upload (/uploads/…) or an http(s) URL.")
+		return
+	}
 	value := strings.TrimSpace(in.Value)
 	if f.Type == "text" {
 		value = strings.Join(strings.Fields(value), " ")
@@ -129,6 +134,16 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"value": value, "post": postJSON(th, p)})
+}
+
+// imageURL reports whether v may be stored in an image field: an upload's
+// path or an absolute http(s) URL.
+func imageURL(v string) bool {
+	if strings.HasPrefix(v, "/uploads/") {
+		return !strings.Contains(v, "..")
+	}
+	u, err := url.Parse(v)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // publish makes a draft public: -> {"url", "post"}.

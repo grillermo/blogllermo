@@ -39,3 +39,14 @@ data-bl-terms, which blogllermo.js replaces with the terms API's answer. */}}
 	<template>{{template "bl/term-chip" ""}}</template>
 </div>{{end}}{{end}}
 {{define "bl/term-chip"}}<li class="bl-term-chip" data-bl-term="{{.}}"><span data-bl-term-name>{{.}}</span><button type="button" data-bl-term-remove aria-label="Remove {{.}}">×</button></li>{{end}}
+
+{{/* bl/image-field edits a field of type image: preview, upload, URL, remove. */}}
+{{define "bl/image-field"}}{{if .Page.Admin}}
+<div class="bl-image-field" data-bl-image-field="{{.Name}}">
+	<img src="{{.Value}}" alt=""{{if not .Value}} hidden{{end}} data-bl-image-preview />
+	<div class="bl-image-actions">
+		<label class="bl-image-upload">{{if .Value}}Replace{{else}}+ {{.Label}}{{end}}<input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden /></label>
+		<input type="url" value="{{.Value}}" placeholder="or paste an image URL" aria-label="{{.Label}} URL" />
+		<button type="button" data-bl-image-remove{{if not .Value}} hidden{{end}}>Remove</button>
+	</div>
+</div>{{end}}{{end}}

@@ -26,7 +26,7 @@ type Site struct {
 
 // Field is one content field. Its value is text; Type picks the editor control.
 type Field struct {
-	Type   string `yaml:"type"`   // text, longtext or taxonomy
+	Type   string `yaml:"type"`   // text, longtext, image or taxonomy
 	Role   string `yaml:"role"`   // title or summary: what the engine uses it for
 	Label  string `yaml:"label"`  // shown on its "+ label" chip; default the field name
 	Hidden bool   `yaml:"hidden"` // stored but never shown or edited
@@ -60,7 +60,7 @@ type Editor struct {
 }
 
 // fieldTypes are the field types, in the order error messages list them.
-var fieldTypes = []string{"text", "longtext", "taxonomy"}
+var fieldTypes = []string{"text", "longtext", "image", "taxonomy"}
 
 var fieldRoles = map[string]bool{"title": true, "summary": true}
 

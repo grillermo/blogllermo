@@ -209,3 +209,34 @@ func TestThemeOverridesAControl(t *testing.T) {
 		t.Fatalf("override not used:\n%s", b.String())
 	}
 }
+
+func TestImageFieldControl(t *testing.T) {
+	th, err := Load(testTheme(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := &store.Post{ID: 3, Slug: "hello", PublishedAt: time.Now(), Fields: map[string]string{"title": "Hello", "cover": "/uploads/2026/12/sea-1b2c3d.png"}}
+	render := func(admin bool) string {
+		var b bytes.Buffer
+		if err := th.Render(&b, "post", &Page{Site: &th.Config.Site, Path: "/hello/", Admin: admin, Post: post}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	if v := render(false); !strings.Contains(v, `<img class="cover" src="/uploads/2026/12/sea-1b2c3d.png" alt="" />`) || strings.Contains(v, "bl-") {
+		t.Fatalf("visitor:\n%s", v)
+	}
+	admin := render(true)
+	for _, want := range []string{`data-bl-image-field="cover"`, `src="/uploads/2026/12/sea-1b2c3d.png"`, `value="/uploads/2026/12/sea-1b2c3d.png"`, "Replace<input"} {
+		if !strings.Contains(admin, want) {
+			t.Fatalf("admin page lacks %q:\n%s", want, admin)
+		}
+	}
+	post.Fields["cover"] = ""
+	if admin := render(true); !strings.Contains(admin, "+ cover<input") {
+		t.Fatalf("empty image field:\n%s", admin)
+	}
+	if strings.Contains(render(false), "<img") {
+		t.Fatal("visitor sees an empty image")
+	}
+}

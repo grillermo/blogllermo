@@ -11,6 +11,7 @@ fields:
   dek: { type: text, role: summary, label: summary }
   secret: { type: text, hidden: true }
   tags: { type: taxonomy, label: tags }
+  cover: { type: image }
 routes:
   post: /{slug}/
   taxonomy:

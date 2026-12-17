@@ -5,6 +5,11 @@
 				<div class="chips">{{template "bl/chip" (field . "eyebrow")}}{{template "bl/chip" (field . "dek")}}</div>
 				{{- end}}
 				<h1{{editable . "title"}}{{if placeholder .}} class="bl-placeholder"{{end}}>{{.Post.Field "title"}}</h1>
+				{{- if .Admin}}
+				{{template "bl/image-field" (field . "cover")}}
+				{{- else if .Post.Field "cover"}}
+				<img class="cover" src="{{.Post.Field "cover"}}" alt="" />
+				{{- end}}
 				{{- with .Post.Field "dek"}}
 				<p class="dek">{{.}}</p>
 				{{- end}}
