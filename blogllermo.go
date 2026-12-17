@@ -85,7 +85,10 @@ func run(site Site, args []string) error {
 // DBPath is where the database lives: $DB_PATH, or data/blog.db.
 func DBPath() string { return envOr("DB_PATH", "data/blog.db") }
 
-func serve(site Site, args []string) error {
+func serve(site Site, args []string) error { return serveCtx(context.Background(), site, args) }
+
+// serveCtx is serve until ctx ends (or SIGINT/SIGTERM arrives).
+func serveCtx(ctx context.Context, site Site, args []string) error {
 	fl := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dev := fl.Bool("dev", false, "reload the theme from THEME_DIR (default ./theme) on every request")
 	if err := fl.Parse(args); err != nil {
@@ -123,7 +126,7 @@ func serve(site Site, args []string) error {
 	defer st.Close()
 	srv := web.New(web.Options{Store: st, Auth: auth, Theme: load, BaseURL: os.Getenv("BASE_URL"), Handlers: site.Handlers})
 	addr := envOr("ADDR", "127.0.0.1:8080")
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("listening on http://%s (db %s)", addr, DBPath())
 	return srv.ListenAndServe(ctx, addr)

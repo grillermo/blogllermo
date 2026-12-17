@@ -1,10 +1,19 @@
 package blogllermo
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/grillermo/blogllermo/store"
 )
 
 func TestLoadDotEnv(t *testing.T) {
@@ -103,5 +112,94 @@ func TestServeNilTheme(t *testing.T) {
 func TestServeHelpIsNotAnError(t *testing.T) {
 	if err := serve(Site{}, []string{"-h"}); err != nil {
 		t.Fatalf("serve -h: %v", err)
+	}
+}
+
+// serveEnv points serve at a fresh database and a free port, and returns the address.
+func serveEnv(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	t.Setenv("ADDR", addr)
+	t.Setenv("DB_PATH", filepath.Join(t.TempDir(), "blog.db"))
+	t.Setenv("ADMIN_EMAIL", "me@example.com")
+	t.Setenv("ADMIN_PASSWORD", "s3cret")
+	t.Setenv("SESSION_SECRET", "")
+	t.Setenv("BASE_URL", "")
+	return addr
+}
+
+func TestServeDevReloadsTheTheme(t *testing.T) {
+	addr := serveEnv(t)
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/theme")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("THEME_DIR", dir)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- serveCtx(ctx, Site{}, []string{"-dev"}) }()
+	defer func() {
+		cancel()
+		if err := <-served; err != nil {
+			t.Errorf("serve: %v", err)
+		}
+	}()
+
+	home := func() string {
+		t.Helper()
+		for i := 0; ; i++ {
+			res, err := http.Get("http://" + addr + "/")
+			if err == nil {
+				defer res.Body.Close()
+				b, _ := io.ReadAll(res.Body)
+				return string(b)
+			}
+			select {
+			case err := <-served:
+				t.Fatalf("serve ended: %v", err)
+			default:
+			}
+			if i > 200 {
+				t.Fatalf("server never answered: %v", err)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	const marker = "reloaded-from-disk"
+	if strings.Contains(home(), marker) {
+		t.Fatal("marker present before the edit")
+	}
+	tpl := filepath.Join(dir, "templates", "home.html")
+	b, err := os.ReadFile(tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tpl, []byte(strings.Replace(string(b), "<main>", "<main data-x=\""+marker+"\">", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(home(), marker) {
+		t.Fatal("-dev did not pick up the edited template")
+	}
+}
+
+func TestServeRefusesLegacyDatabase(t *testing.T) {
+	serveEnv(t)
+	db, err := sql.Open("sqlite", "file:"+os.Getenv("DB_PATH"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE posts (id INTEGER PRIMARY KEY, slug TEXT, title TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	err = serve(Site{Theme: os.DirFS("testdata/theme")}, nil)
+	if !errors.Is(err, store.ErrLegacy) || !strings.Contains(err.Error(), os.Getenv("DB_PATH")) {
+		t.Fatalf("err = %v, want ErrLegacy naming the file", err)
 	}
 }
