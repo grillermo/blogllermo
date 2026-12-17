@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,9 @@ const (
 	sessionTTL    = 30 * 24 * time.Hour
 	maxFailures   = 5
 	lockout       = 15 * time.Minute
+	// maxTotalFailures caps failures across every address within lockout,
+	// so an attacker with many addresses is stopped too.
+	maxTotalFailures = 50
 )
 
 // Auth is a single admin account whose email and password come from the
@@ -66,13 +70,29 @@ func (a *Auth) check(email, password string) bool {
 // the try as a failure until clearFailures records a success. Checking and
 // counting in one locked step keeps parallel requests from all slipping in
 // before any of their failures is recorded.
+// Entries older than lockout are dropped on every call, and once
+// maxTotalFailures failures are counted across all addresses, everyone is
+// refused until the oldest of them expire.
 func (a *Auth) attempt(ip string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	f := a.fails[ip]
-	if f == nil || time.Since(f.first) > lockout {
-		f = &failures{first: time.Now()}
-		a.fails[ip] = f
+	now := time.Now()
+	total := 0
+	for k, f := range a.fails {
+		if now.Sub(f.first) > lockout {
+			delete(a.fails, k)
+			continue
+		}
+		total += f.n
+	}
+	if total >= maxTotalFailures {
+		return false
+	}
+	key := bucket(ip)
+	f := a.fails[key]
+	if f == nil {
+		f = &failures{first: now}
+		a.fails[key] = f
 	}
 	if f.n >= maxFailures {
 		return false
@@ -83,8 +103,26 @@ func (a *Auth) attempt(ip string) bool {
 
 func (a *Auth) clearFailures(ip string) {
 	a.mu.Lock()
-	delete(a.fails, ip)
+	delete(a.fails, bucket(ip))
 	a.mu.Unlock()
+}
+
+// bucket is the key failures are counted under: an IPv4 address as is, an
+// IPv6 address by its /64, since one host usually holds a whole /64.
+func bucket(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	p, err := addr.WithZone("").Prefix(64)
+	if err != nil {
+		return addr.String()
+	}
+	return p.String()
 }
 
 func (a *Auth) sign(exp int64) string {
