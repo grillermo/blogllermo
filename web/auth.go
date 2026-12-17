@@ -33,6 +33,9 @@ type Auth struct {
 	email, password string
 	key             []byte
 
+	// failDelay slows each failed sign-in down; tests set it to 0.
+	failDelay time.Duration
+
 	mu    sync.Mutex
 	fails map[string]*failures
 }
@@ -52,7 +55,7 @@ func NewAuth(email, password, secret string) (*Auth, error) {
 		secret = "blogllermo session|" + email + "|" + password
 	}
 	k := sha256.Sum256([]byte(secret))
-	return &Auth{email: strings.ToLower(strings.TrimSpace(email)), password: password, key: k[:], fails: map[string]*failures{}}, nil
+	return &Auth{email: strings.ToLower(strings.TrimSpace(email)), password: password, key: k[:], failDelay: 500 * time.Millisecond, fails: map[string]*failures{}}, nil
 }
 
 func sameSecret(a, b string) bool {

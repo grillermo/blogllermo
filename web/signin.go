@@ -50,7 +50,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.Auth.check(r.FormValue("email"), r.FormValue("password")) {
 		log.Printf("failed sign-in from %s", ip)
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(s.Auth.failDelay)
 		pg.Error = "That email and password don't match."
 		s.render(w, th, http.StatusUnauthorized, "authz", pg)
 		return
