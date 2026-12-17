@@ -43,6 +43,7 @@
 		return api('POST', '/api/uploads', form);
 	};
 	const imagesIn = list => [...(list || [])].filter(f => f.type.startsWith('image/'));
+	const onlyImages = 'Only images can be added here.';
 	window.blogllermo = { api, upload, postId };
 
 	let toastEl = null, toastTimer = 0;
@@ -422,6 +423,8 @@
 			}
 		})());
 		ta.addEventListener('paste', e => {
+			// Office apps put a picture of copied text next to the text: paste the text.
+			if (e.clipboardData?.getData('text/plain')) return;
 			const files = imagesIn(e.clipboardData?.files);
 			if (!files.length) return;
 			e.preventDefault();
@@ -431,9 +434,10 @@
 			if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
 		});
 		composer.addEventListener('drop', e => {
-			const files = imagesIn(e.dataTransfer?.files);
-			if (!files.length) return;
-			e.preventDefault();
+			if (!e.dataTransfer?.files.length) return;
+			e.preventDefault(); // or the browser opens the file in place of the editor
+			const files = imagesIn(e.dataTransfer.files);
+			if (!files.length) return toast(onlyImages, true);
 			ta.focus();
 			addImages(files);
 		});
@@ -557,6 +561,7 @@
 				save(names().slice(0, -1));
 			} else if (e.key === 'Escape') {
 				input.value = '';
+				picker.classList.remove('bl-has-error'); // the chips still show what is stored
 			}
 		});
 		picker.addEventListener('click', e => {
@@ -574,6 +579,8 @@
 		const fileInput = box.querySelector('input[type=file]');
 		const urlInput = box.querySelector('input[type=url]');
 		const remove = box.querySelector('[data-bl-image-remove]');
+		const emptyText = box.querySelector('[data-bl-image-empty]');
+		const setText = box.querySelector('[data-bl-image-set]');
 		let current = urlInput.value;
 		const failed = (message) => {
 			box.classList.remove('bl-is-saving');
@@ -581,7 +588,15 @@
 			fail(message, box);
 		};
 		const setValue = value => track((async () => {
-			if (value === current || box.classList.contains('bl-is-saving')) return;
+			if (box.classList.contains('bl-is-saving')) {
+				urlInput.value = current;
+				return toast('Still saving…');
+			}
+			if (value === current) {
+				urlInput.value = current;
+				box.classList.remove('bl-has-error');
+				return;
+			}
 			box.classList.add('bl-is-saving');
 			box.classList.remove('bl-has-error');
 			const r = await api('PUT', '/api/posts/' + postId + '/fields/' + name, { value });
@@ -592,6 +607,8 @@
 			else preview.removeAttribute('src');
 			preview.hidden = !current;
 			if (remove) remove.hidden = !current;
+			if (emptyText) emptyText.hidden = Boolean(current);
+			if (setText) setText.hidden = !current;
 			emit('field-saved', { name, value: current, post: r.data.post });
 			toast(current ? 'Saved' : 'Removed');
 		})());
@@ -610,16 +627,20 @@
 		});
 		urlInput.addEventListener('change', () => setValue(urlInput.value.trim()));
 		urlInput.addEventListener('keydown', e => {
-			if (e.key === 'Escape') urlInput.value = current;
+			if (e.key === 'Escape') {
+				urlInput.value = current;
+				box.classList.remove('bl-has-error');
+			}
 		});
 		remove?.addEventListener('click', () => setValue(''));
 		box.addEventListener('dragover', e => {
 			if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
 		});
 		box.addEventListener('drop', e => {
-			const [file] = imagesIn(e.dataTransfer?.files);
-			if (!file) return;
+			if (!e.dataTransfer?.files.length) return;
 			e.preventDefault();
+			const [file] = imagesIn(e.dataTransfer.files);
+			if (!file) return toast(onlyImages, true);
 			send(file);
 		});
 	}

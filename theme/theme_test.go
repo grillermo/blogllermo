@@ -236,13 +236,13 @@ func TestImageFieldControl(t *testing.T) {
 		t.Fatalf("visitor:\n%s", v)
 	}
 	admin := render(true)
-	for _, want := range []string{`data-bl-image-field="cover"`, `src="/uploads/2026/12/sea-1b2c3d.png"`, `value="/uploads/2026/12/sea-1b2c3d.png"`, "Replace<input"} {
+	for _, want := range []string{`data-bl-image-field="cover"`, `src="/uploads/2026/12/sea-1b2c3d.png"`, `value="/uploads/2026/12/sea-1b2c3d.png"`, `<span data-bl-image-set>Replace</span><input`, `<span data-bl-image-empty hidden>`} {
 		if !strings.Contains(admin, want) {
 			t.Fatalf("admin page lacks %q:\n%s", want, admin)
 		}
 	}
 	post.Fields["cover"] = ""
-	if admin := render(true); !strings.Contains(admin, "+ cover<input") {
+	if admin := render(true); !strings.Contains(admin, `<span data-bl-image-empty>+ cover</span><span data-bl-image-set hidden>Replace</span><input`) {
 		t.Fatalf("empty image field:\n%s", admin)
 	}
 	if strings.Contains(render(false), "<img") {
