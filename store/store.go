@@ -61,6 +61,22 @@ CREATE TABLE revisions (
 	after      TEXT NOT NULL,
 	created_at TEXT NOT NULL
 );`,
+	// 2: terms (categories, tags, ...) and the posts they are on.
+	`CREATE TABLE terms (
+	id       INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: post_terms refers to it
+	taxonomy TEXT NOT NULL,                     -- the theme field of type taxonomy, e.g. tags
+	slug     TEXT NOT NULL,                     -- the URL segment, exactly as served
+	name     TEXT NOT NULL,                     -- as shown
+	UNIQUE (taxonomy, slug)
+);
+-- A term on no post stays here, keeping its name, but is listed nowhere.
+CREATE TABLE post_terms (
+	post_id  INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+	term_id  INTEGER NOT NULL REFERENCES terms(id),
+	position INTEGER NOT NULL,                  -- the order they were given in
+	PRIMARY KEY (post_id, term_id)
+);
+CREATE INDEX post_terms_by_term ON post_terms(term_id);`,
 }
 
 // Store is one blog's database. Times come back in loc, the theme's time zone.
@@ -178,6 +194,7 @@ func (s *Store) parseTime(v string) (time.Time, error) {
 	return t.In(s.loc), nil
 }
 
+// target is block:<id>, field:<name>, terms:<taxonomy> or publish.
 func addRevision(tx *sql.Tx, postID int64, target, before, after string) error {
 	_, err := tx.Exec("INSERT INTO revisions (post_id, target, before, after, created_at) VALUES (?, ?, ?, ?, ?)",
 		postID, target, before, after, now())

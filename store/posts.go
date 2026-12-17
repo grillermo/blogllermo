@@ -18,7 +18,8 @@ type Post struct {
 	UpdatedAt   time.Time
 	ReadingMin  int
 	Fields      map[string]string
-	URL         string // set by the web layer from the theme's routes
+	TermsBy     map[string][]Term // the post's terms by taxonomy, in order
+	URL         string            // set by the web layer from the theme's routes
 }
 
 // Field returns the value of a theme field, "" when it is not set.
@@ -30,7 +31,7 @@ const DraftTitle = "Untitled"
 const postCols = "id, kind, slug, draft, published_at, updated_at, reading_min"
 
 func (s *Store) scanPost(row interface{ Scan(...any) error }) (*Post, error) {
-	p := &Post{Fields: map[string]string{}}
+	p := &Post{Fields: map[string]string{}, TermsBy: map[string][]Term{}}
 	var pub, upd string
 	err := row.Scan(&p.ID, &p.Kind, &p.Slug, &p.Draft, &pub, &upd, &p.ReadingMin)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -48,32 +49,43 @@ func (s *Store) scanPost(row interface{ Scan(...any) error }) (*Post, error) {
 	return p, nil
 }
 
-func (s *Store) loadFields(posts ...*Post) error {
-	if len(posts) == 0 {
-		return nil
-	}
-	byID := make(map[int64]*Post, len(posts))
+// byID indexes posts and gives the "?,?,..." and arguments that select them.
+func byID(posts []*Post) (map[int64]*Post, string, []any) {
+	m := make(map[int64]*Post, len(posts))
 	args := make([]any, 0, len(posts))
 	marks := make([]string, 0, len(posts))
 	for _, p := range posts {
-		byID[p.ID] = p
+		m[p.ID] = p
 		args = append(args, p.ID)
 		marks = append(marks, "?")
 	}
-	rows, err := s.db.Query("SELECT post_id, name, value FROM fields WHERE post_id IN ("+strings.Join(marks, ",")+")", args...)
+	return m, strings.Join(marks, ","), args
+}
+
+// loadMeta fills in the posts' fields and terms.
+func (s *Store) loadMeta(posts ...*Post) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	m, marks, args := byID(posts)
+	rows, err := s.db.Query("SELECT post_id, name, value FROM fields WHERE post_id IN ("+marks+")", args...)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var id int64
 		var name, value string
 		if err := rows.Scan(&id, &name, &value); err != nil {
+			rows.Close()
 			return err
 		}
-		byID[id].Fields[name] = value
+		m[id].Fields[name] = value
 	}
-	return rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return s.loadTerms(m, marks, args)
 }
 
 func (s *Store) onePost(query string, arg any) (*Post, error) {
@@ -81,7 +93,7 @@ func (s *Store) onePost(query string, arg any) (*Post, error) {
 	if err != nil {
 		return nil, err
 	}
-	return p, s.loadFields(p)
+	return p, s.loadMeta(p)
 }
 
 func (s *Store) PostBySlug(slug string) (*Post, error) { return s.onePost("slug = ?", slug) }
@@ -90,11 +102,20 @@ func (s *Store) PostByID(id int64) (*Post, error) { return s.onePost("id = ?", i
 
 // Posts lists the posts of one kind, newest first; with drafts, those come first.
 func (s *Store) Posts(kind string, withDrafts bool) ([]*Post, error) {
-	q := "SELECT " + postCols + " FROM posts WHERE kind = ?"
+	return s.listPosts("kind = ?", withDrafts, kind)
+}
+
+// PostsWithTerm lists the posts carrying a term, in the order of Posts.
+func (s *Store) PostsWithTerm(termID int64, withDrafts bool) ([]*Post, error) {
+	return s.listPosts("kind = 'post' AND id IN (SELECT post_id FROM post_terms WHERE term_id = ?)", withDrafts, termID)
+}
+
+func (s *Store) listPosts(where string, withDrafts bool, args ...any) ([]*Post, error) {
+	q := "SELECT " + postCols + " FROM posts WHERE " + where
 	if !withDrafts {
 		q += " AND draft = 0"
 	}
-	rows, err := s.db.Query(q+" ORDER BY draft DESC, published_at DESC, id DESC", kind)
+	rows, err := s.db.Query(q+" ORDER BY draft DESC, published_at DESC, id DESC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -111,5 +132,5 @@ func (s *Store) Posts(kind string, withDrafts bool) ([]*Post, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return posts, s.loadFields(posts...)
+	return posts, s.loadMeta(posts...)
 }

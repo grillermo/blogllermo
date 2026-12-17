@@ -102,7 +102,7 @@ func (s *Store) Publish(id int64) (*Post, error) {
 	return s.PostByID(id)
 }
 
-// SavePost inserts a post with its fields and HTML blocks, replacing any post
+// SavePost inserts a post with its fields, terms (TermsBy) and HTML blocks, replacing any post
 // with the same slug. Importers and tests use it. ReadingMin is computed when 0.
 func (s *Store) SavePost(p *Post, htmls []string) (*Post, error) {
 	tx, err := s.db.Begin()
@@ -145,6 +145,11 @@ func (s *Store) SavePost(p *Post, htmls []string) (*Post, error) {
 			return nil, err
 		}
 	}
+	for taxonomy, terms := range p.TermsBy {
+		if _, _, err := setTerms(tx, id, taxonomy, terms); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -157,11 +162,12 @@ var slugFold = strings.NewReplacer(
 	"ú", "u", "ù", "u", "ü", "u", "û", "u", "ñ", "n", "ç", "c",
 )
 
-// Slugify turns a title into a URL path segment: "Cómo revisamos PRs" -> "como-revisamos-prs".
-func Slugify(title string) string {
+// Fold lowercases s, drops accents and turns every run of other characters
+// into one dash: "Cómo revisamos PRs" -> "como-revisamos-prs". It can be "".
+func Fold(s string) string {
 	var b strings.Builder
 	dash := false
-	for _, r := range slugFold.Replace(strings.ToLower(title)) {
+	for _, r := range slugFold.Replace(strings.ToLower(s)) {
 		if unicode.Is(unicode.Mn, r) {
 			continue // the accent of a decomposed (NFD) letter
 		}
@@ -173,7 +179,13 @@ func Slugify(title string) string {
 			dash = true
 		}
 	}
-	s := strings.TrimRight(b.String(), "-")
+	return strings.TrimRight(b.String(), "-")
+}
+
+// Slugify turns a title into a URL path segment: Fold, at most 80 bytes,
+// "untitled" when nothing is left.
+func Slugify(title string) string {
+	s := Fold(title)
 	if len(s) > 80 {
 		s = strings.TrimRight(s[:80], "-")
 	}
