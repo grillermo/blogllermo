@@ -423,8 +423,10 @@
 			}
 		})());
 		ta.addEventListener('paste', e => {
-			// Office apps put a picture of copied text next to the text: paste the text.
-			if (e.clipboardData?.getData('text/plain')) return;
+			// Office apps put a picture of copied text next to the text (and HTML or RTF): paste the text.
+			// A file copied in Finder or Explorer carries only its name as text: upload the file.
+			const types = e.clipboardData?.types || [];
+			if (e.clipboardData?.getData('text/plain') && (types.includes('text/html') || types.includes('text/rtf'))) return;
 			const files = imagesIn(e.clipboardData?.files);
 			if (!files.length) return;
 			e.preventDefault();
@@ -613,7 +615,8 @@
 			toast(current ? 'Saved' : 'Removed');
 		})());
 		const send = file => track((async () => {
-			if (!file || box.classList.contains('bl-is-saving')) return;
+			if (!file) return;
+			if (box.classList.contains('bl-is-saving')) return toast('Still saving…');
 			box.classList.add('bl-is-saving');
 			box.classList.remove('bl-has-error');
 			const r = await upload(file);
