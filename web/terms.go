@@ -60,8 +60,14 @@ func (s *Server) putTerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, n := range in.Names {
-		if utf8.RuneCountInString(store.TermName(n)) > maxTermName {
+		name := store.TermName(n)
+		if utf8.RuneCountInString(name) > maxTermName {
 			unprocessable(w, fmt.Sprintf("Keep each of the %s under %d characters.", taxonomy, maxTermName))
+			return
+		}
+		// Its slug would be Slugify's "untitled", one term for all such names.
+		if name != "" && store.Fold(name) == "" {
+			unprocessable(w, fmt.Sprintf("Each of the %s needs letters or digits: %s.", taxonomy, name))
 			return
 		}
 	}

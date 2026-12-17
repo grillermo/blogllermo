@@ -86,10 +86,20 @@ func TestTermsAPI(t *testing.T) {
 		{"PUT", "/api/posts/1/fields/tags", `{"value":"x"}`},
 		{"PUT", "/api/posts/1/terms/tags", string(many)},
 		{"PUT", "/api/posts/1/terms/tags", string(long)},
+		{"PUT", "/api/posts/1/terms/tags", `{"names":["Go","日本語"]}`},
+		{"PUT", "/api/posts/1/terms/tags", `{"names":["🎸"]}`},
+		{"PUT", "/api/posts/1/terms/tags", `{"names":["++"]}`},
 	} {
 		if code, _ := send(t, c, tc.method, ts.URL+tc.path, tc.body); code != http.StatusUnprocessableEntity {
 			t.Errorf("%s %s: %d", tc.method, tc.path, code)
 		}
+	}
+	// A name with no letter or digit to slug would share "untitled" with any other.
+	if _, out := send(t, c, "PUT", ts.URL+"/api/posts/1/terms/tags", `{"names":[" 日本語 "]}`); out["error"] != "Each of the tags needs letters or digits: 日本語." {
+		t.Errorf("no letters: %v", out)
+	}
+	if p, _ := st.PostBySlug("hello"); len(p.Terms("tags")) != 2 {
+		t.Errorf("a refused list changed the terms: %v", p.Terms("tags"))
 	}
 	if code, _ := send(t, c, "PUT", ts.URL+"/api/posts/99/terms/tags", `{"names":["x"]}`); code != http.StatusNotFound {
 		t.Errorf("missing post: %d", code)
