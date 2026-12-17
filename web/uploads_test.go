@@ -99,6 +99,17 @@ func TestUploads(t *testing.T) {
 	if code, _ := send(t, c, "POST", api, "{}"); code != http.StatusBadRequest {
 		t.Errorf("not multipart: %d", code)
 	}
+	var form bytes.Buffer // multipart, but without a "file" field
+	mw := multipart.NewWriter(&form)
+	mw.WriteField("image", "a.png")
+	mw.Close()
+	req, _ := http.NewRequest("POST", api, &form)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if res, err := c.Do(req); err != nil || res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("no file field: %v %v", res, err)
+	} else {
+		res.Body.Close()
+	}
 	for _, p := range []string{"/uploads/", path.Dir(u), "/uploads/nope.png"} {
 		if res, _ := get(t, anon, ts.URL+p); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d", p, res.StatusCode)

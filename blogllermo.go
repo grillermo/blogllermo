@@ -50,8 +50,8 @@ type Site struct {
 //	<name> args...  one of site.Commands
 //
 // Environment: ADDR (default 127.0.0.1:8080), DB_PATH (default data/blog.db),
-// UPLOADS_DIR (default uploads), ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET (optional), BASE_URL (optional,
-// replaces the theme's base_url), THEME_DIR.
+// UPLOADS_DIR (default uploads), ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET
+// (optional), BASE_URL (optional, replaces the theme's base_url), THEME_DIR.
 func Run(site Site) {
 	loadDotEnv(".env")
 	if err := run(site, os.Args[1:]); err != nil {
