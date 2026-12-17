@@ -221,7 +221,12 @@ func (s *Server) deleteBlock(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if _, err := s.Store.ReplaceBlock(old.ID, nil); err != nil {
+	_, err = s.Store.ReplaceBlock(old.ID, nil)
+	if errors.Is(err, store.ErrNotFound) {
+		gone(w, "block")
+		return
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

@@ -3,13 +3,23 @@ package web
 import (
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
-// safeNext keeps redirects on this site.
+// safeNext keeps redirects on this site: only a plain local path is kept.
+// Control characters and backslashes are refused outright, because browsers
+// drop or rewrite them ("/\t/evil.com" and "/\\evil.com" both become
+// "//evil.com"), and http.Redirect passes an unparsable path through as is.
 func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+	for _, c := range next {
+		if c < 0x20 || c == 0x7f || c == '\\' {
+			return "/"
+		}
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
 		return "/"
 	}
 	return next
@@ -33,13 +43,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	pg := s.page(r, th)
 	pg.Next = safeNext(r.FormValue("next"))
-	if !s.Auth.allowed(ip) {
+	if !s.Auth.attempt(ip) {
 		pg.Error = "Too many attempts. Try again in a few minutes."
 		s.render(w, th, http.StatusTooManyRequests, "authz", pg)
 		return
 	}
 	if !s.Auth.check(r.FormValue("email"), r.FormValue("password")) {
-		s.Auth.recordFailure(ip)
 		log.Printf("failed sign-in from %s", ip)
 		time.Sleep(500 * time.Millisecond)
 		pg.Error = "That email and password don't match."

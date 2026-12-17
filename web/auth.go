@@ -23,7 +23,7 @@ const (
 	lockout       = 15 * time.Minute
 )
 
-// auth is a single admin account whose email and password come from the
+// Auth is a single admin account whose email and password come from the
 // environment, and a signed, stateless session cookie.
 type Auth struct {
 	email, password string
@@ -62,22 +62,11 @@ func (a *Auth) check(email, password string) bool {
 	return okEmail && okPass
 }
 
-// allowed reports whether ip may try to sign in now.
-func (a *Auth) allowed(ip string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	f := a.fails[ip]
-	if f == nil {
-		return true
-	}
-	if time.Since(f.first) > lockout {
-		delete(a.fails, ip)
-		return true
-	}
-	return f.n < maxFailures
-}
-
-func (a *Auth) recordFailure(ip string) {
+// attempt reports whether ip may try to sign in now and, if it may, counts
+// the try as a failure until clearFailures records a success. Checking and
+// counting in one locked step keeps parallel requests from all slipping in
+// before any of their failures is recorded.
+func (a *Auth) attempt(ip string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	f := a.fails[ip]
@@ -85,7 +74,11 @@ func (a *Auth) recordFailure(ip string) {
 		f = &failures{first: time.Now()}
 		a.fails[ip] = f
 	}
+	if f.n >= maxFailures {
+		return false
+	}
 	f.n++
+	return true
 }
 
 func (a *Auth) clearFailures(ip string) {

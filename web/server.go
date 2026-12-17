@@ -86,7 +86,7 @@ func (s *Server) theme(w http.ResponseWriter) (*theme.Theme, bool) {
 	th, err := s.Theme()
 	if err != nil {
 		log.Printf("theme: %v", err)
-		http.Error(w, "Theme error: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return nil, false
 	}
 	return th, true
