@@ -21,6 +21,9 @@ func main() {
 every request while you work on it. Environment: `ADDR`, `DB_PATH`
 (default `data/blog.db`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SESSION_SECRET`,
 `BASE_URL`, `THEME_DIR`.
+The session cookie is `Secure`, so signing in locally over
+`http://127.0.0.1` needs a browser that accepts Secure cookies there (Chrome,
+Firefox; not Safari).
 
 ## A theme
 
