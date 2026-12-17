@@ -57,10 +57,13 @@ func (s *Server) Handler() http.Handler {
 	return headers(http.NewCrossOriginProtection().Handler(mux))
 }
 
-// ListenAndServe runs the server on addr until ctx ends.
+// ListenAndServe runs the server on addr until ctx ends, then waits (up to
+// 5 s) for requests in flight to finish before returning.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	srv := &http.Server{Addr: addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -69,6 +72,8 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// ListenAndServe returns as soon as Shutdown starts; wait for it to drain.
+	<-drained
 	return nil
 }
 
