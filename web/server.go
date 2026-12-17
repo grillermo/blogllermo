@@ -177,6 +177,10 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		if admin {
+			// It may lead to a draft, which no shared cache may remember.
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
 		http.Redirect(w, r, rd.To.Expand(slug), http.StatusMovedPermanently)
 		return
 	}
