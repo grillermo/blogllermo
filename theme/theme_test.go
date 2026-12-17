@@ -83,7 +83,7 @@ func TestBrokenThemesFailAtLoad(t *testing.T) {
 }
 
 func TestPattern(t *testing.T) {
-	p, _ := ParsePattern("/blog/{slug}/")
+	p, _ := ParsePattern("/blog/{slug}/", "slug")
 	if s, ok := p.Match("/blog/hello/"); !ok || s != "hello" {
 		t.Fatal(s, ok)
 	}
@@ -92,11 +92,28 @@ func TestPattern(t *testing.T) {
 			t.Fatalf("matched %q", miss)
 		}
 	}
-	if p.Expand("x") != "/blog/x/" {
+	if p.Expand("x") != "/blog/x/" || !p.HasVar() {
 		t.Fatal(p.Expand("x"))
 	}
-	if _, err := ParsePattern("blog/{slug}"); err == nil {
+	if _, err := ParsePattern("blog/{slug}", "slug"); err == nil {
 		t.Fatal("pattern without leading slash")
+	}
+	tp, err := ParsePattern("/category/{term}/", "term")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := tp.Match("/category/musica/"); !ok || v != "musica" || tp.Expand("x") != "/category/x/" {
+		t.Fatal(v, ok, tp.Expand("x"))
+	}
+	if _, err := ParsePattern("/category/{slug}/", "term"); err == nil || !strings.Contains(err.Error(), "only variable is {term}") {
+		t.Fatalf("{slug} where {term} belongs: %v", err)
+	}
+	if _, err := ParsePattern("/{slug}/{slug}/", "slug"); err == nil {
+		t.Fatal("two variables")
+	}
+	plain, _ := ParsePattern("/index.html", "slug")
+	if plain.HasVar() || plain.Expand("x") != "/index.html" {
+		t.Fatal("a pattern without its variable")
 	}
 }
 

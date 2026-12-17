@@ -174,7 +174,7 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		if rd.From.HasSlug() {
+		if rd.From.HasVar() {
 			if _, err := s.visiblePost(slug, admin); err != nil {
 				continue
 			}

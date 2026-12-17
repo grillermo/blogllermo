@@ -135,10 +135,10 @@ func (t *Theme) compileRoutes() error {
 	if r.Post == "" {
 		return errors.New("theme.yml: routes.post is required")
 	}
-	if t.Post, err = ParsePattern(r.Post); err != nil {
+	if t.Post, err = ParsePattern(r.Post, "slug"); err != nil {
 		return fmt.Errorf("theme.yml: routes.post: %w", err)
 	}
-	if !t.Post.HasSlug() {
+	if !t.Post.HasVar() {
 		return fmt.Errorf("theme.yml: routes.post %q needs {slug}", r.Post)
 	}
 	for p, l := range r.Lists {
@@ -151,15 +151,15 @@ func (t *Theme) compileRoutes() error {
 		t.Lists[p] = l
 	}
 	for i, rd := range r.Redirects {
-		from, err := ParsePattern(rd.From)
+		from, err := ParsePattern(rd.From, "slug")
 		if err != nil {
 			return fmt.Errorf("theme.yml: routes.redirects[%d].from: %w", i, err)
 		}
-		to, err := ParsePattern(rd.To)
+		to, err := ParsePattern(rd.To, "slug")
 		if err != nil {
 			return fmt.Errorf("theme.yml: routes.redirects[%d].to: %w", i, err)
 		}
-		if to.HasSlug() && !from.HasSlug() {
+		if to.HasVar() && !from.HasVar() {
 			return fmt.Errorf("theme.yml: routes.redirects[%d]: to has {slug} but from does not", i)
 		}
 		t.Redirects = append(t.Redirects, RedirectRule{From: from, To: to})

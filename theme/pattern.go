@@ -5,57 +5,66 @@ import (
 	"strings"
 )
 
-// Pattern is a URL path from theme.yml such as /{slug}/ or /blog/{slug}/.
-// {slug} stands for one whole path segment. Paths are compared escaped.
+// Pattern is a URL path from theme.yml such as /{slug}/ or /category/{term}/.
+// Its one variable stands for one whole path segment. Paths are compared escaped.
 type Pattern struct {
 	raw   string
 	parts []string
+	name  string // the variable's name; "" when the path has none
 }
 
-func ParsePattern(s string) (Pattern, error) {
+// ParsePattern reads s, whose only variable may be {name}, at most once.
+func ParsePattern(s, name string) (Pattern, error) {
 	if !strings.HasPrefix(s, "/") {
 		return Pattern{}, fmt.Errorf("%q must start with /", s)
 	}
 	p := Pattern{raw: s, parts: strings.Split(s, "/")}
-	vars := 0
+	v := "{" + name + "}"
 	for _, part := range p.parts {
-		if strings.ContainsAny(part, "{}") {
-			if part != "{slug}" {
-				return Pattern{}, fmt.Errorf("%q: the only variable is {slug}, as a whole segment", s)
-			}
-			vars++
+		if !strings.ContainsAny(part, "{}") {
+			continue
 		}
-	}
-	if vars > 1 {
-		return Pattern{}, fmt.Errorf("%q: {slug} can appear once", s)
+		if part != v {
+			return Pattern{}, fmt.Errorf("%q: the only variable is %s, as a whole segment", s, v)
+		}
+		if p.name != "" {
+			return Pattern{}, fmt.Errorf("%q: %s can appear once", s, v)
+		}
+		p.name = name
 	}
 	return p, nil
 }
 
-func (p Pattern) HasSlug() bool { return strings.Contains(p.raw, "{slug}") }
+// HasVar reports whether the path has its variable.
+func (p Pattern) HasVar() bool { return p.name != "" }
 
 func (p Pattern) String() string { return p.raw }
 
-// Match reports whether path fits the pattern and returns the {slug} segment.
+// Match reports whether path fits the pattern and returns the variable's segment.
 func (p Pattern) Match(path string) (string, bool) {
 	segs := strings.Split(path, "/")
 	if len(segs) != len(p.parts) {
 		return "", false
 	}
-	slug := ""
+	val := ""
 	for i, part := range p.parts {
 		switch {
-		case part == "{slug}":
+		case p.name != "" && part == "{"+p.name+"}":
 			if segs[i] == "" {
 				return "", false
 			}
-			slug = segs[i]
+			val = segs[i]
 		case part != segs[i]:
 			return "", false
 		}
 	}
-	return slug, true
+	return val, true
 }
 
-// Expand fills in {slug}.
-func (p Pattern) Expand(slug string) string { return strings.Replace(p.raw, "{slug}", slug, 1) }
+// Expand fills in the variable.
+func (p Pattern) Expand(v string) string {
+	if p.name == "" {
+		return p.raw
+	}
+	return strings.Replace(p.raw, "{"+p.name+"}", v, 1)
+}
