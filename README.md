@@ -17,6 +17,11 @@ func main() {
 }
 ```
 
+A directory pattern skips files starting with `_` or `.`, and partials must be
+named `templates/_*.html`, so once the theme has one, embed them too
+(`//go:embed theme theme/templates/_*.html`) or use `//go:embed all:theme`;
+without that the built binary says "no such template" while `-dev` works.
+
 `blog serve` runs the site; `blog serve -dev` reloads `./theme` from disk on
 every request while you work on it (except `site.timezone`, which the
 database is opened with: restart after changing it). Environment: `ADDR`, `DB_PATH`

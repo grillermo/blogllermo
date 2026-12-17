@@ -10,6 +10,10 @@
 //		theme, _ := fs.Sub(themeFS, "theme")
 //		blogllermo.Run(blogllermo.Site{Theme: theme})
 //	}
+//
+// A directory pattern skips files starting with _ or ., so once the theme has
+// partials (templates/_*.html) embed them too, with
+// "//go:embed theme theme/templates/_*.html" or "//go:embed all:theme".
 package blogllermo
 
 import (
