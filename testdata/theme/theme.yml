@@ -5,6 +5,7 @@ site:
   lang: en
   timezone: America/Mexico_City
   feed: /feed.xml
+  upload_max_mb: 1
 fields:
   title: { type: text, role: title }
   eyebrow: { type: text }

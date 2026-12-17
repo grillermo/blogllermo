@@ -50,7 +50,7 @@ type Site struct {
 //	<name> args...  one of site.Commands
 //
 // Environment: ADDR (default 127.0.0.1:8080), DB_PATH (default data/blog.db),
-// ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET (optional), BASE_URL (optional,
+// UPLOADS_DIR (default uploads), ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET (optional), BASE_URL (optional,
 // replaces the theme's base_url), THEME_DIR.
 func Run(site Site) {
 	loadDotEnv(".env")
@@ -124,7 +124,7 @@ func serveCtx(ctx context.Context, site Site, args []string) error {
 		return err
 	}
 	defer st.Close()
-	srv := web.New(web.Options{Store: st, Auth: auth, Theme: load, BaseURL: os.Getenv("BASE_URL"), Handlers: site.Handlers})
+	srv := web.New(web.Options{Store: st, Auth: auth, Theme: load, BaseURL: os.Getenv("BASE_URL"), Handlers: site.Handlers, UploadsDir: envOr("UPLOADS_DIR", "uploads")})
 	addr := envOr("ADDR", "127.0.0.1:8080")
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()

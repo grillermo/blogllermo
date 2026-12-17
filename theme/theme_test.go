@@ -39,6 +39,14 @@ func TestLoadTestTheme(t *testing.T) {
 	if th.TitleField != "title" || th.SummaryField != "dek" || th.Loc.String() != "America/Mexico_City" {
 		t.Fatalf("got %+v", th)
 	}
+	if th.Config.Site.UploadMaxMB != 1 {
+		t.Fatalf("upload_max_mb %d", th.Config.Site.UploadMaxMB)
+	}
+	m := testTheme(t)
+	m["theme.yml"].Data = []byte(strings.Replace(string(m["theme.yml"].Data), "  upload_max_mb: 1\n", "", 1))
+	if th, err := Load(m); err != nil || th.Config.Site.UploadMaxMB != 20 {
+		t.Fatalf("default upload_max_mb: %v", err)
+	}
 	if !strings.HasPrefix(th.Asset("style.css"), "/style.css?v=") || !strings.HasPrefix(th.Asset("_bl/blogllermo.js"), "/_bl/blogllermo.js?v=") {
 		t.Fatal(th.Asset("style.css"), th.Asset("_bl/blogllermo.js"))
 	}
@@ -68,6 +76,7 @@ func TestBrokenThemesFailAtLoad(t *testing.T) {
 		"taxonomy route on a text field": {"theme.yml", "tags: /tags/{term}/", "dek: /tags/{term}/", `"dek" is not a field of type taxonomy`},
 		"taxonomy route without {term}":  {"theme.yml", "tags: /tags/{term}/", "tags: /tags/{slug}/", "only variable is {term}"},
 		"role on a taxonomy":             {"theme.yml", "tags: { type: taxonomy", "tags: { type: taxonomy, role: title", "role title needs type text or longtext"},
+		"negative upload size":           {"theme.yml", "upload_max_mb: 1", "upload_max_mb: -1", "site.upload_max_mb"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

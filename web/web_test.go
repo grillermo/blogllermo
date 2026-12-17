@@ -36,7 +36,7 @@ func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 	a, _ := NewAuth("me@example.com", "s3cret", "")
 	a.failDelay = 0 // fast tests; the delay itself does not change any answer
-	s := New(Options{Store: st, Auth: a, Theme: func() (*theme.Theme, error) { return th, nil }})
+	s := New(Options{Store: st, Auth: a, Theme: func() (*theme.Theme, error) { return th, nil }, UploadsDir: t.TempDir()})
 	ts := httptest.NewTLSServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return ts, st

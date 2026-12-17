@@ -66,6 +66,12 @@ func Load(fsys fs.FS) (*Theme, error) {
 			return nil, fmt.Errorf("theme.yml: site.timezone: %w", err)
 		}
 	}
+	switch n := t.Config.Site.UploadMaxMB; {
+	case n < 0:
+		return nil, fmt.Errorf("theme.yml: site.upload_max_mb is %d; use a positive number of MB", n)
+	case n == 0:
+		t.Config.Site.UploadMaxMB = 20
+	}
 	t.Config.Site.BaseURL = strings.TrimRight(cfg.Site.BaseURL, "/")
 	if err := t.loadStatic(fsys); err != nil {
 		return nil, err

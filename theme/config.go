@@ -16,12 +16,13 @@ type Config struct {
 }
 
 type Site struct {
-	Title    string `yaml:"title"`
-	BaseURL  string `yaml:"base_url"` // no trailing slash
-	Lang     string `yaml:"lang"`
-	Timezone string `yaml:"timezone"`  // IANA name; dates render in it. Default UTC.
-	Feed     string `yaml:"feed"`      // path of the feed, rendered from templates/feed.xml; empty: no feed
-	FeedType string `yaml:"feed_type"` // atom (default) or rss
+	Title       string `yaml:"title"`
+	BaseURL     string `yaml:"base_url"` // no trailing slash
+	Lang        string `yaml:"lang"`
+	Timezone    string `yaml:"timezone"`      // IANA name; dates render in it. Default UTC.
+	Feed        string `yaml:"feed"`          // path of the feed, rendered from templates/feed.xml; empty: no feed
+	FeedType    string `yaml:"feed_type"`     // atom (default) or rss
+	UploadMaxMB int    `yaml:"upload_max_mb"` // largest upload, in MB; default 20
 }
 
 // Field is one content field. Its value is text; Type picks the editor control.

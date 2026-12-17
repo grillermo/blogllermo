@@ -28,6 +28,8 @@ type Options struct {
 	Theme func() (*theme.Theme, error)
 	// BaseURL, when set, replaces the theme's site.base_url (for running locally).
 	BaseURL string
+	// UploadsDir is where POST /api/uploads saves files and GET /uploads/ reads them.
+	UploadsDir string
 	// Handlers are the blog's own routes (http.ServeMux patterns), tried before the theme's.
 	Handlers map[string]http.Handler
 }
@@ -45,6 +47,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/posts/{id}/fields/{name}", s.adminOnly(s.putField))
 	mux.HandleFunc("PUT /api/posts/{id}/terms/{taxonomy}", s.adminOnly(s.putTerms))
 	mux.HandleFunc("GET /api/terms/{taxonomy}", s.adminOnly(s.findTerms))
+	mux.HandleFunc("POST /api/uploads", s.adminOnly(s.upload))
+	mux.HandleFunc("GET /uploads/{path...}", s.serveUpload)
 	mux.HandleFunc("POST /api/posts/{id}/blocks", s.adminOnly(s.appendBlock))
 	mux.HandleFunc("POST /api/posts/{id}/publish", s.adminOnly(s.publish))
 	mux.HandleFunc("GET /api/blocks/{id}", s.adminOnly(s.getBlock))
