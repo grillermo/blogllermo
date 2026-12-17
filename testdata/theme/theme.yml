@@ -10,8 +10,11 @@ fields:
   eyebrow: { type: text }
   dek: { type: text, role: summary, label: summary }
   secret: { type: text, hidden: true }
+  tags: { type: taxonomy, label: tags }
 routes:
   post: /{slug}/
+  taxonomy:
+    tags: /tags/{term}/
   lists:
     /: { template: home }
     /latest/: { template: home, limit: 1 }

@@ -1,0 +1,10 @@
+{{define "title"}}{{.Term.Name}} · {{.Site.Title}}{{end}}
+{{define "main"}}		<main>
+			<h1>Tagged {{.Term.Name}}</h1>
+			<ol>
+				{{- range .Posts}}
+				<li><a href="{{.URL}}">{{.Field "title"}}</a>{{if .Draft}} <span class="draft">Draft</span>{{end}}</li>
+				{{- end}}
+			</ol>
+		</main>
+{{end}}

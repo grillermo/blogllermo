@@ -8,6 +8,11 @@
 				{{- with .Post.Field "dek"}}
 				<p class="dek">{{.}}</p>
 				{{- end}}
+				{{- if .Admin}}
+				<div class="tags">{{template "bl/terms" (terms . "tags")}}{{template "bl/term-picker" (terms . "tags")}}</div>
+				{{- else if .Post.Terms "tags"}}
+				<p class="tags">Tags: {{template "bl/terms" (terms . "tags")}}</p>
+				{{- end}}
 				{{- if .Post.Draft}}
 				<p class="meta">Draft {{template "bl/publish" .}}</p>
 				{{- end}}

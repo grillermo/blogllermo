@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	texttemplate "text/template"
@@ -31,7 +32,8 @@ type Theme struct {
 	TitleField   string // the field with role title
 	SummaryField string // the field with role summary, if any
 	Post         Pattern
-	Lists        map[string]List // exact path -> list page
+	Lists        map[string]List    // exact path -> list page
+	Taxonomies   map[string]Pattern // taxonomy field -> its term page
 	Redirects    []RedirectRule
 	static       fs.FS
 	feed         *texttemplate.Template
@@ -72,6 +74,9 @@ func Load(fsys fs.FS) (*Theme, error) {
 	for _, l := range cfg.Routes.Lists {
 		names = append(names, l.Template)
 	}
+	if len(t.Taxonomies) > 0 {
+		names = append(names, "term")
+	}
 	for _, name := range names {
 		if t.pages[name] != nil {
 			continue
@@ -101,11 +106,14 @@ func (t *Theme) checkFields() error {
 	sort.Strings(names)
 	for _, name := range names {
 		f := t.Config.Fields[name]
-		if !fieldTypes[f.Type] {
-			return fmt.Errorf("theme.yml: field %q: type %q is not one of text, longtext", name, f.Type)
+		if !slices.Contains(fieldTypes, f.Type) {
+			return fmt.Errorf("theme.yml: field %q: type %q is not one of %s", name, f.Type, strings.Join(fieldTypes, ", "))
 		}
 		if f.Role != "" && !fieldRoles[f.Role] {
 			return fmt.Errorf("theme.yml: field %q: role %q is not one of title, summary", name, f.Role)
+		}
+		if f.Role != "" && f.Type != "text" && f.Type != "longtext" {
+			return fmt.Errorf("theme.yml: field %q: role %s needs type text or longtext", name, f.Role)
 		}
 		switch f.Role {
 		case "title":
@@ -163,6 +171,20 @@ func (t *Theme) compileRoutes() error {
 			return fmt.Errorf("theme.yml: routes.redirects[%d]: to has {slug} but from does not", i)
 		}
 		t.Redirects = append(t.Redirects, RedirectRule{From: from, To: to})
+	}
+	t.Taxonomies = map[string]Pattern{}
+	for name, route := range r.Taxonomy {
+		if f, ok := t.Config.Fields[name]; !ok || f.Type != "taxonomy" {
+			return fmt.Errorf("theme.yml: routes.taxonomy: %q is not a field of type taxonomy", name)
+		}
+		p, err := ParsePattern(route, "term")
+		if err != nil {
+			return fmt.Errorf("theme.yml: routes.taxonomy.%s: %w", name, err)
+		}
+		if !p.HasVar() {
+			return fmt.Errorf("theme.yml: routes.taxonomy.%s %q needs {term}", name, route)
+		}
+		t.Taxonomies[name] = p
 	}
 	return nil
 }
@@ -245,16 +267,15 @@ func (t *Theme) funcs() template.FuncMap {
 		},
 		// field is the data for {{template "bl/chip" (field . "dek")}}.
 		"field": func(p *Page, name string) FieldRef {
-			label := t.Config.Fields[name].Label
-			if label == "" {
-				label = name
-			}
-			ref := FieldRef{Page: p, Name: name, Label: label}
+			ref := FieldRef{Page: p, Name: name, Label: t.label(name)}
 			if p.Post != nil {
 				ref.Value = p.Post.Field(name)
 			}
 			return ref
 		},
+		// terms is the data for {{template "bl/terms" (terms . "tags")}} and bl/term-picker.
+		"terms":   t.termsRef,
+		"termURL": t.TermURL,
 		// placeholder reports an admin looking at a draft that still has no title.
 		"placeholder": func(p *Page) bool {
 			return p.Admin && p.Post != nil && p.Post.Draft && p.Post.Field(t.TitleField) == store.DraftTitle
@@ -304,3 +325,41 @@ func (t *Theme) RenderFeed(w io.Writer, f Feed) error { return t.feed.Execute(w,
 
 // PostURL is the path of a post from routes.post.
 func (t *Theme) PostURL(p *store.Post) string { return t.Post.Expand(p.Slug) }
+
+// label is what the editor calls a field: its label, or its name.
+func (t *Theme) label(name string) string {
+	if l := t.Config.Fields[name].Label; l != "" {
+		return l
+	}
+	return name
+}
+
+func (t *Theme) termsRef(p *Page, taxonomy string) (TermsRef, error) {
+	if t.Config.Fields[taxonomy].Type != "taxonomy" {
+		return TermsRef{}, fmt.Errorf("%q is not a field of type taxonomy", taxonomy)
+	}
+	ref := TermsRef{Page: p, Taxonomy: taxonomy, Label: t.label(taxonomy)}
+	if p.Post != nil {
+		ref.Terms = p.Post.Terms(taxonomy)
+	}
+	return ref, nil
+}
+
+// TermURL is the path of a term's page, "" when its taxonomy has no route.
+func (t *Theme) TermURL(term store.Term) string {
+	p, ok := t.Taxonomies[term.Taxonomy]
+	if !ok {
+		return ""
+	}
+	return p.Expand(term.Slug)
+}
+
+// RenderTerms writes the bl/terms control for one taxonomy of p.Post, the
+// way the terms API answers it.
+func (t *Theme) RenderTerms(w io.Writer, p *Page, taxonomy string) error {
+	ref, err := t.termsRef(p, taxonomy)
+	if err != nil {
+		return err
+	}
+	return t.pages["post"].ExecuteTemplate(w, "bl/terms", ref)
+}

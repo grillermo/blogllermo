@@ -14,6 +14,7 @@ type Page struct {
 	Admin  bool   // the signed-in admin is looking
 	Post   *store.Post
 	Posts  []*store.Post     // list pages
+	Term   *store.Term       // term pages: the term listed
 	Blocks []template.HTML   // the post body; for the admin each element carries data-bl-block
 	TOC    []blocks.TocEntry // h2 headings with an id
 	Next   string            // sign-in page: where to go after
@@ -26,6 +27,15 @@ type FieldRef struct {
 	Name  string
 	Label string
 	Value string
+}
+
+// TermsRef is the data of the bl/terms and bl/term-picker controls: one
+// taxonomy of the page's post.
+type TermsRef struct {
+	Page     *Page
+	Taxonomy string
+	Label    string
+	Terms    []store.Term
 }
 
 // Feed is what templates/feed.xml gets.

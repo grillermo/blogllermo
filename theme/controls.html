@@ -28,3 +28,14 @@ keeping the data-bl-* attributes blogllermo.js looks for. */}}
 							<textarea rows="3" aria-label="Add to the post" placeholder="{{if .Blocks}}Add to the post…{{else}}Start writing…{{end}} Markdown works; a blank line starts a new paragraph."></textarea>
 							<div class="bl-composer-foot"><span>⌘/Ctrl + Enter to add</span><button type="submit">Add</button></div>
 						</form>{{end}}{{end}}
+{{/* bl/terms shows a post's terms to everyone; for the admin it carries
+data-bl-terms, which blogllermo.js replaces with the terms API's answer. */}}
+{{define "bl/terms"}}<span class="terms"{{if .Page.Admin}} data-bl-terms="{{.Taxonomy}}"{{end}}>{{range $i, $t := .Terms}}{{if $i}}, {{end}}{{with termURL $t}}<a href="{{.}}" rel="tag">{{$t.Name}}</a>{{else}}{{$t.Name}}{{end}}{{end}}</span>{{end}}
+{{define "bl/term-picker"}}{{if .Page.Admin}}
+<div class="bl-term-picker" data-bl-term-picker="{{.Taxonomy}}">
+	<ul class="bl-term-chips" data-bl-term-chips>{{range .Terms}}{{template "bl/term-chip" .Name}}{{end}}</ul>
+	<input type="text" list="bl-terms-{{.Taxonomy}}" placeholder="+ {{.Label}}" aria-label="Add {{.Label}}" autocomplete="off" />
+	<datalist id="bl-terms-{{.Taxonomy}}"></datalist>
+	<template>{{template "bl/term-chip" ""}}</template>
+</div>{{end}}{{end}}
+{{define "bl/term-chip"}}<li class="bl-term-chip" data-bl-term="{{.}}"><span data-bl-term-name>{{.}}</span><button type="button" data-bl-term-remove aria-label="Remove {{.}}">×</button></li>{{end}}

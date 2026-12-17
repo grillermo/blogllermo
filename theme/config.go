@@ -17,7 +17,7 @@ type Config struct {
 
 type Site struct {
 	Title    string `yaml:"title"`
-	BaseURL  string `yaml:"base_url"`  // no trailing slash
+	BaseURL  string `yaml:"base_url"` // no trailing slash
 	Lang     string `yaml:"lang"`
 	Timezone string `yaml:"timezone"`  // IANA name; dates render in it. Default UTC.
 	Feed     string `yaml:"feed"`      // path of the feed, rendered from templates/feed.xml; empty: no feed
@@ -26,16 +26,17 @@ type Site struct {
 
 // Field is one content field. Its value is text; Type picks the editor control.
 type Field struct {
-	Type   string `yaml:"type"`   // text or longtext
+	Type   string `yaml:"type"`   // text, longtext or taxonomy
 	Role   string `yaml:"role"`   // title or summary: what the engine uses it for
 	Label  string `yaml:"label"`  // shown on its "+ label" chip; default the field name
 	Hidden bool   `yaml:"hidden"` // stored but never shown or edited
 }
 
 type Routes struct {
-	Post      string          `yaml:"post"`      // e.g. /{slug}/
-	Lists     map[string]List `yaml:"lists"`     // exact path -> list page
-	Redirects []Redirect      `yaml:"redirects"` // tried, in order, after everything else
+	Post      string            `yaml:"post"`      // e.g. /{slug}/
+	Lists     map[string]List   `yaml:"lists"`     // exact path -> list page
+	Taxonomy  map[string]string `yaml:"taxonomy"`  // taxonomy field -> its term page, e.g. /tags/{term}/
+	Redirects []Redirect        `yaml:"redirects"` // tried, in order, after everything else
 }
 
 type List struct {
@@ -58,7 +59,8 @@ type Editor struct {
 	JS  string `yaml:"js"`
 }
 
-var fieldTypes = map[string]bool{"text": true, "longtext": true}
+// fieldTypes are the field types, in the order error messages list them.
+var fieldTypes = []string{"text", "longtext", "taxonomy"}
 
 var fieldRoles = map[string]bool{"title": true, "summary": true}
 

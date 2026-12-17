@@ -57,14 +57,17 @@ func TestBrokenThemesFailAtLoad(t *testing.T) {
 		file, old, new string
 		want           string
 	}{
-		"unknown type":     {"theme.yml", "dek: { type: text", "dek: { type: html", `field "dek": type "html"`},
-		"no title":         {"theme.yml", "role: title", "role: summary", "role summary"},
-		"unknown key":      {"theme.yml", "lang: en", "langu: en", "langu"},
-		"bad pattern":      {"theme.yml", "post: /{slug}/", "post: /{id}/", "only variable is {slug}"},
-		"post needs slug":  {"theme.yml", "post: /{slug}/", "post: /posts/", "needs {slug}"},
-		"missing list tpl": {"theme.yml", "template: home, limit: 1", "template: archive", "templates/archive.html"},
-		"missing editor":   {"theme.yml", "css: admin.css", "css: nope.css", `"nope.css" is not in static/`},
-		"template syntax":  {"templates/post.html", "{{.Post.Field \"title\"}}</h1>", "{{.Post.Field \"title\"</h1>", "post.html"},
+		"unknown type":                   {"theme.yml", "dek: { type: text", "dek: { type: html", `field "dek": type "html"`},
+		"no title":                       {"theme.yml", "role: title", "role: summary", "role summary"},
+		"unknown key":                    {"theme.yml", "lang: en", "langu: en", "langu"},
+		"bad pattern":                    {"theme.yml", "post: /{slug}/", "post: /{id}/", "only variable is {slug}"},
+		"post needs slug":                {"theme.yml", "post: /{slug}/", "post: /posts/", "needs {slug}"},
+		"missing list tpl":               {"theme.yml", "template: home, limit: 1", "template: archive", "templates/archive.html"},
+		"missing editor":                 {"theme.yml", "css: admin.css", "css: nope.css", `"nope.css" is not in static/`},
+		"template syntax":                {"templates/post.html", "{{.Post.Field \"title\"}}</h1>", "{{.Post.Field \"title\"</h1>", "post.html"},
+		"taxonomy route on a text field": {"theme.yml", "tags: /tags/{term}/", "dek: /tags/{term}/", `"dek" is not a field of type taxonomy`},
+		"taxonomy route without {term}":  {"theme.yml", "tags: /tags/{term}/", "tags: /tags/{slug}/", "only variable is {term}"},
+		"role on a taxonomy":             {"theme.yml", "tags: { type: taxonomy", "tags: { type: taxonomy, role: title", "role title needs type text or longtext"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -141,6 +144,54 @@ func TestRenderEditorOnlyForAdmin(t *testing.T) {
 		if !strings.Contains(admin, want) {
 			t.Fatalf("admin page lacks %q:\n%s", want, admin)
 		}
+	}
+}
+
+func TestTaxonomyNeedsTermTemplate(t *testing.T) {
+	m := testTheme(t)
+	delete(m, "templates/term.html")
+	if _, err := Load(m); err == nil || !strings.Contains(err.Error(), "templates/term.html") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTermsControls(t *testing.T) {
+	th, err := Load(testTheme(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := &store.Post{ID: 3, Slug: "hello", PublishedAt: time.Now(), Fields: map[string]string{"title": "Hello"},
+		TermsBy: map[string][]store.Term{"tags": {{Taxonomy: "tags", Slug: "go", Name: "Go"}, {Taxonomy: "tags", Slug: "bases-de-datos", Name: "Bases de datos"}}}}
+	render := func(admin bool) string {
+		var b bytes.Buffer
+		if err := th.Render(&b, "post", &Page{Site: &th.Config.Site, Path: "/hello/", Admin: admin, Post: post}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	visitor := render(false)
+	if !strings.Contains(visitor, `<p class="tags">Tags: <span class="terms"><a href="/tags/go/" rel="tag">Go</a>, <a href="/tags/bases-de-datos/" rel="tag">Bases de datos</a></span></p>`) {
+		t.Fatalf("visitor:\n%s", visitor)
+	}
+	admin := render(true)
+	for _, want := range []string{`<span class="terms" data-bl-terms="tags">`, `data-bl-term-picker="tags"`, `data-bl-term="Bases de datos"`, `placeholder="+ tags"`, `<template><li class="bl-term-chip" data-bl-term="">`} {
+		if !strings.Contains(admin, want) {
+			t.Fatalf("admin page lacks %q:\n%s", want, admin)
+		}
+	}
+	post.TermsBy = nil
+	if strings.Contains(render(false), `class="tags"`) {
+		t.Fatal("a post without tags shows the tags line")
+	}
+	var b bytes.Buffer
+	if err := th.RenderTerms(&b, &Page{Site: &th.Config.Site, Admin: true, Post: post}, "tags"); err != nil || b.String() != `<span class="terms" data-bl-terms="tags"></span>` {
+		t.Fatalf("%q %v", b.String(), err)
+	}
+	if err := th.RenderTerms(&b, &Page{Site: &th.Config.Site, Admin: true, Post: post}, "dek"); err == nil {
+		t.Fatal("dek is not a taxonomy")
+	}
+	if th.TermURL(store.Term{Taxonomy: "tags", Slug: "go"}) != "/tags/go/" || th.TermURL(store.Term{Taxonomy: "other", Slug: "go"}) != "" {
+		t.Fatal("TermURL")
 	}
 }
 
