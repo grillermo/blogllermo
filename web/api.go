@@ -107,6 +107,10 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		unprocessable(w, fmt.Sprintf("field %q cannot be edited", name))
 		return
 	}
+	if f.Type == "taxonomy" {
+		unprocessable(w, fmt.Sprintf("%q is a taxonomy: save it through /api/posts/{id}/terms/%s", name, name))
+		return
+	}
 	value := strings.TrimSpace(in.Value)
 	if f.Type == "text" {
 		value = strings.Join(strings.Fields(value), " ")

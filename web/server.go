@@ -43,6 +43,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /authz/logout", s.logout)
 	mux.HandleFunc("POST /api/posts", s.adminOnly(s.newPost))
 	mux.HandleFunc("PUT /api/posts/{id}/fields/{name}", s.adminOnly(s.putField))
+	mux.HandleFunc("PUT /api/posts/{id}/terms/{taxonomy}", s.adminOnly(s.putTerms))
+	mux.HandleFunc("GET /api/terms/{taxonomy}", s.adminOnly(s.findTerms))
 	mux.HandleFunc("POST /api/posts/{id}/blocks", s.adminOnly(s.appendBlock))
 	mux.HandleFunc("POST /api/posts/{id}/publish", s.adminOnly(s.publish))
 	mux.HandleFunc("GET /api/blocks/{id}", s.adminOnly(s.getBlock))
