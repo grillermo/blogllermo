@@ -23,6 +23,7 @@ func TestImageFieldValues(t *testing.T) {
 		"/etc/passwd":                   http.StatusUnprocessableEntity,
 		"/uploads/../t.db":              http.StatusUnprocessableEntity,
 		"/uploads/%2e%2e/t.db":          http.StatusUnprocessableEntity,
+		"/uploads/":                     http.StatusUnprocessableEntity,
 		"ftp://example.org/a.png":       http.StatusUnprocessableEntity,
 	} {
 		if code, _ := send(t, c, "PUT", ts.URL+"/api/posts/1/fields/cover", `{"value":"`+value+`"}`); code != want {
