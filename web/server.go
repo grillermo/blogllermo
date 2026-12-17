@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"maps"
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -159,8 +161,9 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) {
 		s.list(w, r, th, l)
 		return
 	}
-	for taxonomy, pat := range th.Taxonomies {
-		if slug, ok := pat.Match(p); ok && s.termPage(w, r, th, taxonomy, slug) {
+	// In name order, so that overlapping patterns resolve the same every time.
+	for _, taxonomy := range slices.Sorted(maps.Keys(th.Taxonomies)) {
+		if slug, ok := th.Taxonomies[taxonomy].Match(p); ok && s.termPage(w, r, th, taxonomy, slug) {
 			return
 		}
 	}

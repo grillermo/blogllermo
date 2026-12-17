@@ -3,6 +3,8 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,6 +32,30 @@ func TestTermPages(t *testing.T) {
 	c := signIn(t, ts)
 	if res, body := get(t, c, ts.URL+"/tags/secret-plans/"); res.StatusCode != 200 || !strings.Contains(body, "Untitled") {
 		t.Fatalf("admin term page: %d\n%s", res.StatusCode, body)
+	}
+}
+
+// Taxonomies whose term pages overlap are tried in name order, every time.
+func TestOverlappingTaxonomies(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../testdata/theme")); err != nil {
+		t.Fatal(err)
+	}
+	yml, _ := os.ReadFile(filepath.Join(dir, "theme.yml"))
+	s := strings.Replace(string(yml), "  tags: { type: taxonomy, label: tags }", "  tags: { type: taxonomy, label: tags }\n  categories: { type: taxonomy }", 1)
+	s = strings.Replace(s, "    tags: /tags/{term}/", "    tags: /tags/{term}/\n    categories: /tags/{term}/", 1)
+	if err := os.WriteFile(filepath.Join(dir, "theme.yml"), []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ts, st := testServerIn(t, dir)
+	hello, _ := st.PostBySlug("hello")
+	st.SetTerms(hello.ID, "tags", []string{"Go"})
+	st.SetTerms(hello.ID, "categories", []string{"GO"})
+	anon := client(ts)
+	for range 20 {
+		if _, body := get(t, anon, ts.URL+"/tags/go/"); !strings.Contains(body, "<h1>Tagged GO</h1>") {
+			t.Fatalf("not the categories term:\n%s", body)
+		}
 	}
 }
 

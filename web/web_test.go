@@ -20,7 +20,13 @@ import (
 
 func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
-	th, err := theme.Load(os.DirFS("../testdata/theme"))
+	return testServerIn(t, "../testdata/theme")
+}
+
+// testServerIn is testServer with the theme in dir.
+func testServerIn(t *testing.T, dir string) (*httptest.Server, *store.Store) {
+	t.Helper()
+	th, err := theme.Load(os.DirFS(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
