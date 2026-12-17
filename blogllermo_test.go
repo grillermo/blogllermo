@@ -21,12 +21,16 @@ func TestLoadDotEnv(t *testing.T) {
 		"INLINE_TAB=value\t# a comment",
 		"HASH=a#b",
 		"  SPACED  =  padded  ",
+		"DQ_COMMENT=\"a b\" # note",
+		"SQ_COMMENT='a # b' # note",
+		"EMPTY_COMMENT= # note",
+		"EMPTY=",
 	}, "\n")
 	path := filepath.Join(t.TempDir(), ".env")
 	if err := os.WriteFile(path, []byte(env), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	keys := []string{"PLAIN", "DQ", "SQ", "EXPORTED", "NO_EQUALS_LINE", "INLINE", "INLINE_TAB", "HASH", "SPACED"}
+	keys := []string{"PLAIN", "DQ", "SQ", "EXPORTED", "NO_EQUALS_LINE", "INLINE", "INLINE_TAB", "HASH", "SPACED", "DQ_COMMENT", "SQ_COMMENT", "EMPTY_COMMENT", "EMPTY"}
 	for _, k := range keys {
 		t.Setenv(k, "") // restored after the test
 		os.Unsetenv(k)
@@ -49,6 +53,10 @@ func TestLoadDotEnv(t *testing.T) {
 		{"INLINE_TAB", "value", true},
 		{"HASH", "a#b", true},
 		{"SPACED", "padded", true},
+		{"DQ_COMMENT", "a b", true},
+		{"SQ_COMMENT", "a # b", true},
+		{"EMPTY_COMMENT", "", true},
+		{"EMPTY", "", true},
 	}
 	for _, tt := range tests {
 		got, set := os.LookupEnv(tt.key)

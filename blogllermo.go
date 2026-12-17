@@ -156,8 +156,8 @@ func loadDotEnv(path string) {
 			continue
 		}
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		if len(v) >= 2 && (v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
-			v = v[1 : len(v)-1]
+		if j := closingQuote(v); j > 0 {
+			v = v[1:j] // anything after the closing quote, such as a comment, is dropped
 		} else if i := inlineComment(v); i >= 0 {
 			v = strings.TrimSpace(v[:i])
 		}
@@ -170,11 +170,23 @@ func loadDotEnv(path string) {
 	}
 }
 
+// closingQuote returns the index of the quote that closes a value starting
+// with ' or ", or -1 when v is not quoted or the quote is never closed.
+func closingQuote(v string) int {
+	if v == "" || v[0] != '"' && v[0] != '\'' {
+		return -1
+	}
+	if j := strings.IndexByte(v[1:], v[0]); j >= 0 {
+		return j + 1
+	}
+	return -1
+}
+
 // inlineComment returns the index of a '#' that starts a comment in an
-// unquoted value (one preceded by a space or tab), or -1.
+// unquoted value (at its start, or preceded by a space or tab), or -1.
 func inlineComment(v string) int {
-	for i := 1; i < len(v); i++ {
-		if v[i] == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
+	for i := 0; i < len(v); i++ {
+		if v[i] == '#' && (i == 0 || v[i-1] == ' ' || v[i-1] == '\t') {
 			return i
 		}
 	}
