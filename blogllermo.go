@@ -54,27 +54,31 @@ type Site struct {
 // replaces the theme's base_url), THEME_DIR.
 func Run(site Site) {
 	loadDotEnv(".env")
-	args := os.Args[1:]
+	if err := run(site, os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(site Site, args []string) error {
+	if _, ok := site.Commands["serve"]; ok {
+		return errors.New(`blogllermo: Site.Commands cannot have "serve": the name is reserved`)
+	}
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
 	}
-	var err error
 	switch {
 	case cmd == "serve":
-		err = serve(site, args)
+		return serve(site, args)
 	case site.Commands[cmd] != nil:
-		err = site.Commands[cmd](args)
+		return site.Commands[cmd](args)
 	default:
 		names := []string{"serve"}
 		for name := range site.Commands {
 			names = append(names, name)
 		}
 		sort.Strings(names[1:])
-		err = fmt.Errorf("unknown command %q (want one of: %s)", cmd, strings.Join(names, ", "))
-	}
-	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("unknown command %q (want one of: %s)", cmd, strings.Join(names, ", "))
 	}
 }
 
@@ -85,9 +89,15 @@ func serve(site Site, args []string) error {
 	fl := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dev := fl.Bool("dev", false, "reload the theme from THEME_DIR (default ./theme) on every request")
 	if err := fl.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil // -h printed the usage; that is not a failure
+		}
 		return err
 	}
 	themeFS := site.Theme
+	if themeFS == nil && !*dev {
+		return errors.New("blogllermo: Site.Theme is nil")
+	}
 	if *dev {
 		themeFS = os.DirFS(envOr("THEME_DIR", "theme"))
 	}
@@ -148,9 +158,25 @@ func loadDotEnv(path string) {
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if len(v) >= 2 && (v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
 			v = v[1 : len(v)-1]
+		} else if i := inlineComment(v); i >= 0 {
+			v = strings.TrimSpace(v[:i])
 		}
 		if _, set := os.LookupEnv(k); !set {
 			os.Setenv(k, v)
 		}
 	}
+	if err := sc.Err(); err != nil {
+		log.Printf("%s: %v", path, err)
+	}
+}
+
+// inlineComment returns the index of a '#' that starts a comment in an
+// unquoted value (one preceded by a space or tab), or -1.
+func inlineComment(v string) int {
+	for i := 1; i < len(v); i++ {
+		if v[i] == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
+			return i
+		}
+	}
+	return -1
 }
