@@ -18,7 +18,8 @@ func main() {
 ```
 
 `blog serve` runs the site; `blog serve -dev` reloads `./theme` from disk on
-every request while you work on it. Environment: `ADDR`, `DB_PATH`
+every request while you work on it (except `site.timezone`, which the
+database is opened with: restart after changing it). Environment: `ADDR`, `DB_PATH`
 (default `data/blog.db`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SESSION_SECRET`,
 `BASE_URL`, `THEME_DIR`.
 The session cookie is `Secure`, so signing in locally over
