@@ -140,7 +140,9 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 // path or an absolute http(s) URL.
 func imageURL(v string) bool {
 	if strings.HasPrefix(v, "/uploads/") {
-		return !strings.Contains(v, "..")
+		// Upload names are folded to safe characters: a "%" can only be an
+		// attempt to smuggle "..", or worse, past this check.
+		return !strings.Contains(v, "..") && !strings.Contains(v, "%")
 	}
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""

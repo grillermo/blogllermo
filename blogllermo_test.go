@@ -146,8 +146,13 @@ func TestServeDevReloadsTheTheme(t *testing.T) {
 	go func() { served <- serveCtx(ctx, Site{}, []string{"-dev"}) }()
 	defer func() {
 		cancel()
-		if err := <-served; err != nil {
-			t.Errorf("serve: %v", err)
+		select {
+		case err := <-served:
+			if err != nil {
+				t.Errorf("serve: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("serve did not stop within 10s of cancel")
 		}
 	}()
 
