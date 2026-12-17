@@ -40,6 +40,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // a sign-in form is tiny
 	ip := clientIP(r)
 	pg := s.page(r, th)
 	pg.Next = safeNext(r.FormValue("next"))
