@@ -601,7 +601,7 @@
 			}
 			box.classList.add('bl-is-saving');
 			box.classList.remove('bl-has-error');
-			const r = await api('PUT', '/api/posts/' + postId + '/fields/' + name, { value });
+			const r = await api('PUT', '/api/posts/' + postId + '/fields/' + encodeURIComponent(name), { value });
 			if (!r.ok) return failed(r.data.error || 'Save failed.');
 			box.classList.remove('bl-is-saving');
 			current = urlInput.value = r.data.value;
