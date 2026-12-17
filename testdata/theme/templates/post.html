@@ -1,0 +1,23 @@
+{{define "title"}}{{.Post.Field "title"}} · {{.Site.Title}}{{end}}
+{{define "main"}}		<main>
+			<article{{postAttrs .}}>
+				{{- if .Admin}}
+				<div class="chips">{{template "bl/chip" (field . "eyebrow")}}{{template "bl/chip" (field . "dek")}}</div>
+				{{- end}}
+				<h1{{editable . "title"}}{{if placeholder .}} class="bl-placeholder"{{end}}>{{.Post.Field "title"}}</h1>
+				{{- with .Post.Field "dek"}}
+				<p class="dek">{{.}}</p>
+				{{- end}}
+				{{- if .Post.Draft}}
+				<p class="meta">Draft {{template "bl/publish" .}}</p>
+				{{- end}}
+				<ol class="toc">{{range .TOC}}<li><a href="#{{.ID}}">{{.Label}}</a></li>{{end}}</ol>
+				<div class="prose">
+{{range .Blocks}}
+{{.}}
+{{end}}
+{{- template "bl/composer" .}}
+				</div>
+			</article>
+		</main>
+{{end}}

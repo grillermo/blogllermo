@@ -1,0 +1,18 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Site.Lang}}">
+	<head>
+		<title>{{block "title" .}}{{.Site.Title}}{{end}}</title>
+		<link rel="stylesheet" href="{{asset "style.css"}}" />
+		{{- template "bl/head" .}}
+	</head>
+	<body>
+		<nav>
+			<a href="/">Home</a>
+			{{- template "bl/new-post" .}}
+			{{- template "bl/admin-menu" .}}
+		</nav>
+{{template "main" .}}
+		{{- template "bl/scripts" .}}
+	</body>
+</html>
+{{end}}

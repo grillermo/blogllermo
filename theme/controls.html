@@ -1,0 +1,30 @@
+{{/* Default editor controls. Each renders nothing for visitors. A theme
+replaces one by defining a template with the same name in templates/_*.html,
+keeping the data-bl-* attributes blogllermo.js looks for. */}}
+{{define "bl/head"}}{{if .Admin}}
+		<link rel="stylesheet" href="{{asset "_bl/bl-base.css"}}" />
+		{{- with editorCSS}}
+		<link rel="stylesheet" href="{{asset .}}" />
+		{{- end}}{{end}}{{end}}
+{{define "bl/scripts"}}{{if .Admin}}
+		<script src="{{asset "_bl/blogllermo.js"}}" defer></script>
+		{{- with editorJS}}
+		<script src="{{asset .}}" defer></script>
+		{{- end}}{{end}}{{end}}
+{{define "bl/new-post"}}{{if .Admin}}
+					<button type="button" class="bl-new" data-bl-new="post">+ New</button>{{end}}{{end}}
+{{define "bl/admin-menu"}}{{if .Admin}}
+					<details class="bl-admin-menu">
+						<summary aria-label="Admin menu">⋯</summary>
+						<form class="bl-admin-menu-panel" method="post" action="/authz/logout">
+							<input type="hidden" name="next" value="{{if and .Post .Post.Draft}}/{{else}}{{.Path}}{{end}}" />
+							<button type="submit">Sign out</button>
+						</form>
+					</details>{{end}}{{end}}
+{{define "bl/chip"}}{{if .Page.Admin}}<button type="button" class="bl-chip" data-bl-add="{{.Name}}"{{if .Value}} hidden{{end}}>+ {{.Label}}</button>{{end}}{{end}}
+{{define "bl/publish"}}{{if and .Admin .Post .Post.Draft}}<button type="button" class="bl-publish" data-bl-publish>Publish</button>{{end}}{{end}}
+{{define "bl/composer"}}{{if and .Admin .Post}}
+						<form class="bl-composer" data-bl-composer>
+							<textarea rows="3" aria-label="Add to the post" placeholder="{{if .Blocks}}Add to the post…{{else}}Start writing…{{end}} Markdown works; a blank line starts a new paragraph."></textarea>
+							<div class="bl-composer-foot"><span>⌘/Ctrl + Enter to add</span><button type="submit">Add</button></div>
+						</form>{{end}}{{end}}

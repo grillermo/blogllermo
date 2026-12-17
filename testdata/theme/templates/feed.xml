@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+	<title>{{x .Site.Title}}</title>
+	<updated>{{.Updated}}</updated>
+{{- range .Entries}}
+	<entry>
+		<title>{{x (.Field "title")}}</title>
+		<link href="{{$.Site.BaseURL}}{{.URL}}" />
+		<published>{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}</published>
+		<content type="html">{{x .Content}}</content>
+	</entry>
+{{- end}}
+</feed>

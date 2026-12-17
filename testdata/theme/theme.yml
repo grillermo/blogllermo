@@ -1,0 +1,24 @@
+# The theme the engine's own tests run against.
+site:
+  title: Test blog
+  base_url: https://example.com
+  lang: en
+  timezone: America/Mexico_City
+  feed: /feed.xml
+fields:
+  title: { type: text, role: title }
+  eyebrow: { type: text }
+  dek: { type: text, role: summary, label: summary }
+  secret: { type: text, hidden: true }
+routes:
+  post: /{slug}/
+  lists:
+    /: { template: home }
+    /latest/: { template: home, limit: 1 }
+  redirects:
+    - { from: /index.html, to: / }
+    - { from: "/{slug}/index.html", to: "/{slug}/" }
+    - { from: "/{slug}", to: "/{slug}/" }
+editor:
+  css: admin.css
+  js: admin.js

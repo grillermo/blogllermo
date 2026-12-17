@@ -1,0 +1,15 @@
+{{define "title"}}Sign in · {{.Site.Title}}{{end}}
+{{define "main"}}		<main>
+			{{- if .Admin}}
+			<p>Signed in.</p>
+			{{- else}}
+			<form method="post" action="/authz">
+				<input type="hidden" name="next" value="{{.Next}}" />
+				{{- with .Error}}<p role="alert">{{.}}</p>{{end}}
+				<input type="email" name="email" />
+				<input type="password" name="password" />
+				<button type="submit">Sign in</button>
+			</form>
+			{{- end}}
+		</main>
+{{end}}
