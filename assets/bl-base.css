@@ -85,3 +85,16 @@
 	background: var(--bl-accent); border: 0; border-radius: 999px;
 }
 .bl-composer-foot button:hover { filter: brightness(1.08); }
+
+.bl-term-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.6rem; font: 500 0.85rem/1 var(--bl-font-ui); }
+.bl-term-picker.bl-is-saving { opacity: 0.55; }
+.bl-term-chips { display: contents; list-style: none; margin: 0; padding: 0; }
+.bl-term-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.4rem 0.3rem 0.7rem; color: var(--bl-fg); background: var(--bl-accent-soft); border-radius: 999px; }
+.bl-term-chip button { cursor: pointer; padding: 0 0.25rem; font: inherit; color: var(--bl-muted); background: none; border: 0; border-radius: 999px; }
+.bl-term-chip button:hover { color: var(--bl-error); }
+.bl-term-picker input {
+	flex: 1 0 8rem; min-width: 8rem; padding: 0.35rem 0.7rem; font: inherit; color: var(--bl-fg);
+	background: var(--bl-bg); border: 1px dashed var(--bl-rule); border-radius: 999px; outline: none;
+}
+.bl-term-picker input:focus { border-style: solid; border-color: var(--bl-accent); }
+.bl-term-picker.bl-has-error input { border-color: var(--bl-error); }

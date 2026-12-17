@@ -3,6 +3,7 @@
 // draws everything and reacts to edits through bl:* events on document:
 //   bl:block-saved, bl:block-added, bl:block-deleted  {id, html, post}
 //   bl:field-saved     {name, value, post}
+//   bl:terms-saved     {taxonomy, terms, post}    terms: [{name, slug, url}]
 //   bl:post-published  {url, post}
 //   bl:error           {message, target}
 // where post is {id, slug, url, readingMin}.
@@ -432,6 +433,97 @@
 		location.href = r.data.url;
 	});
 
+	// Term pickers: a post's terms as chips, plus an input that suggests
+	// existing terms. Every change saves the whole list; the answer redraws
+	// the theme's bl/terms wherever it shows this taxonomy.
+	for (const picker of postId ? document.querySelectorAll('[data-bl-term-picker]') : []) {
+		const taxonomy = picker.dataset.blTermPicker;
+		const chips = picker.querySelector('[data-bl-term-chips]');
+		const input = picker.querySelector('input');
+		const options = picker.querySelector('datalist');
+		const chipTpl = picker.querySelector('template');
+		const names = () => [...chips.querySelectorAll('[data-bl-term]')].map(li => li.dataset.blTerm);
+		const drawChips = list => chips.replaceChildren(...list.map(name => {
+			const li = chipTpl.content.firstElementChild.cloneNode(true);
+			li.dataset.blTerm = name;
+			li.querySelector('[data-bl-term-name]').textContent = name;
+			li.querySelector('[data-bl-term-remove]')?.setAttribute('aria-label', 'Remove ' + name);
+			return li;
+		}));
+
+		// save resolves true once the list is stored.
+		const save = list => track((async () => {
+			if (picker.classList.contains('bl-is-saving')) return false;
+			picker.classList.add('bl-is-saving');
+			picker.classList.remove('bl-has-error');
+			const r = await api('PUT', '/api/posts/' + postId + '/terms/' + encodeURIComponent(taxonomy), { names: list });
+			picker.classList.remove('bl-is-saving');
+			if (!r.ok) {
+				picker.classList.add('bl-has-error');
+				fail(r.data.error || 'Could not save that.', picker);
+				return false;
+			}
+			drawChips(r.data.terms.map(t => t.name));
+			for (const el of document.querySelectorAll('[data-bl-terms="' + CSS.escape(taxonomy) + '"]')) {
+				const tpl = document.createElement('template');
+				tpl.innerHTML = r.data.html;
+				el.replaceWith(tpl.content);
+			}
+			emit('terms-saved', { taxonomy, terms: r.data.terms, post: r.data.post });
+			toast('Saved');
+			return true;
+		})());
+
+		const add = async () => {
+			const name = input.value.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+			if (!name) return;
+			const have = names();
+			if (have.some(n => n.toLowerCase() === name.toLowerCase())) {
+				input.value = '';
+				return;
+			}
+			if (await save([...have, name])) input.value = ''; // on failure the text stays, to retry
+		};
+
+		let asked = null, timer = 0;
+		const suggest = async () => {
+			const q = input.value.trim();
+			if (q === asked) return;
+			asked = q;
+			const r = await api('GET', '/api/terms/' + encodeURIComponent(taxonomy) + '?q=' + encodeURIComponent(q));
+			if (!r.ok || asked !== q) return;
+			const have = new Set(names().map(n => n.toLowerCase()));
+			options.replaceChildren(...r.data.terms.filter(t => !have.has(t.name.toLowerCase())).map(t => new Option(t.name)));
+		};
+
+		input.addEventListener('focus', suggest);
+		input.addEventListener('input', e => {
+			// Choosing a suggestion fills the input in one go: add it at once.
+			if ((!e.inputType || e.inputType === 'insertReplacementText') && [...options.options].some(o => o.value === input.value)) {
+				add();
+				return;
+			}
+			clearTimeout(timer);
+			timer = setTimeout(suggest, 150);
+		});
+		input.addEventListener('keydown', e => {
+			if (e.key === 'Enter' || e.key === ',') {
+				e.preventDefault();
+				add();
+			} else if (e.key === 'Backspace' && input.value === '' && names().length) {
+				save(names().slice(0, -1));
+			} else if (e.key === 'Escape') {
+				input.value = '';
+			}
+		});
+		picker.addEventListener('click', e => {
+			const btn = e.target.closest('[data-bl-term-remove]');
+			if (!btn) return;
+			const name = btn.closest('[data-bl-term]').dataset.blTerm;
+			save(names().filter(n => n !== name));
+		});
+	}
+
 	// "+ New": create a draft and open it.
 	document.addEventListener('click', async e => {
 		const btn = e.target.closest('[data-bl-new]');
@@ -458,6 +550,9 @@
 	if (placeholder) edit(placeholder, null);
 
 	addEventListener('beforeunload', e => {
-		if (document.querySelector('.bl-is-editing, .bl-md-editor') || composer?.querySelector('textarea').value.trim()) e.preventDefault();
+		const pending = document.querySelector('.bl-is-editing, .bl-md-editor') ||
+			composer?.querySelector('textarea').value.trim() ||
+			[...document.querySelectorAll('[data-bl-term-picker] input')].some(i => i.value.trim());
+		if (pending) e.preventDefault();
 	});
 })();

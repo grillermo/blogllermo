@@ -314,7 +314,7 @@ func TestStaticFiles(t *testing.T) {
 	}
 	src := page[i : i+len("/_bl/blogllermo.js?v=")+8]
 	res, body = get(t, anon, ts.URL+src)
-	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(body, "bl:block-saved") {
+	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(body, "bl:block-saved") || !strings.Contains(body, "[data-bl-term-picker]") {
 		t.Fatalf("%s: %d %v", src, res.StatusCode, res.Header)
 	}
 }
